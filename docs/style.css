@@ -1,72 +1,119 @@
+/* Box Fit design system.
+   The page is a warehouse floor: concrete, safety-yellow floor tape, kraft board.
+   Information sits on printed paper objects: a packing slip (the order) and a
+   shipping label (the result). One typeface, Archivo, used in two widths. */
+
 :root{
-  --bg:#EEF1F4; --surface:#FFFFFF; --sunken:#E4E9EF; --rule:#D5DCE4;
-  --ink:#14202E; --muted:#56667A; --kraft:#A86F33;
-  --button:#F0B455; --button-ink:#14202E; --good:#2F7D5B; --bad:#B4473A; --focus:#2F6FB0;
-  --chart:#257de0; --chart-2:#f47230; --grid:#E4E9EF;
+  /* Floor and paper */
+  --bg:#D6D9DC;            /* sealed concrete */
+  --bg-deep:#C9CDD1;
+  --paper:#FFFFFF;         /* label stock */
+  --sunken:#EEF0F2;
+  --rule:#C3C8CD;
+  --ink:#000000;           /* thermal print */
+  --ink-2:#2A2F35;
+  --muted:#5A626B;
+  /* Material and signal */
+  --kraft:#A9733A;
+  --kraft-light:#C9955A;
+  --safety:#F2C230;        /* floor tape */
+  --safety-ink:#1A1A1A;
+  --good:#167A4C; --bad:#C8321F; --focus:#1F63C6;
+  --chart:#257de0; --chart-2:#f47230; --grid:#E3E6E9;
+  --floor-3d:#A9AFB6; --fog:#C9CDD1;
   /* Item colors: a validated categorical palette, in fixed order */
   --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647;
-  --sans:"Schibsted Grotesk",-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  --sans:"Archivo",-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  --label-rule:2px solid var(--ink);
   color-scheme:light; box-sizing:border-box;
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --bg:#0F1722; --surface:#172233; --sunken:#121C2A; --rule:#263447;
-    --ink:#E6EBF0; --muted:#93A1B1; --kraft:#D19A5B;
-    --button:#F0B455; --button-ink:#14202E; --good:#5CC495; --bad:#F08C7E; --focus:#7FB2E5;
-    --chart:#338ced; --chart-2:#e76624; --grid:#223047;
+    /* Night shift: the floor goes dark, paper stays paper. */
+    --bg:#1B1F24; --bg-deep:#14171B; --rule:#343A42; --muted:#9AA3AD;
+    --floor-3d:#2E343B; --fog:#14171B; --grid:#E3E6E9;
+    --chart:#338ced; --chart-2:#e76624;
     --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263;
+    --kraft:#C9955A;
     color-scheme:dark;
   }
 }
 *,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:16px}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased;
   padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+@media (prefers-color-scheme:dark){ body{color:#E8EBEE} }
 a{color:inherit;text-decoration-color:var(--kraft);text-decoration-thickness:2px;text-underline-offset:3px}
-:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
-button:disabled{cursor:default;opacity:.5}
+button:disabled{cursor:default;opacity:.45}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .num{font-variant-numeric:tabular-nums}
+.wide{font-stretch:125%}
+.cond{font-stretch:75%}
 
-.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
-header.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 0 0;flex-wrap:wrap}
-.brand{font-size:22px;font-weight:700;letter-spacing:-.02em;text-decoration:none}
-nav.tabs{display:flex;gap:4px;background:var(--sunken);border:1px solid var(--rule);border-radius:10px;padding:3px}
-nav.tabs a{text-decoration:none;padding:6px 14px;border-radius:7px;font-size:15px;font-weight:500;color:var(--muted)}
-nav.tabs a[aria-current=page]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(20,32,46,.12)}
-.source{font-size:15px}
-.intro{padding:24px 0 20px;max-width:56em}
-.intro h1{margin:0 0 6px;font-size:clamp(26px,4vw,34px);letter-spacing:-.025em;line-height:1.15}
-.intro p{margin:0;color:var(--muted);font-size:17px}
+.wrap{max-width:1320px;margin:0 auto;padding:0 24px}
 
-.panel,.card,.stage{background:var(--surface);border:1px solid var(--rule);border-radius:14px}
-.panel,.card{padding:18px}
-.card h2,.panel h2{font-size:17px;margin:0 0 4px;font-weight:600}
-.card .lede{margin:0 0 14px;color:var(--muted);font-size:15px}
+/* Top bar: the wordmark is a stencil stamp on the floor. */
+header.bar{display:flex;align-items:center;gap:20px;padding:16px 0;flex-wrap:wrap}
+.wordmark{display:inline-flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;font-stretch:125%;font-size:21px;letter-spacing:-.01em}
+.wordmark svg{flex:none}
+nav.tabs{display:flex;gap:2px;margin-left:8px}
+nav.tabs a{text-decoration:none;padding:7px 14px;font-weight:600;font-stretch:87.5%;font-size:15.5px;color:var(--muted);border-bottom:3px solid transparent}
+nav.tabs a:hover{color:inherit}
+nav.tabs a[aria-current=page]{color:inherit;border-bottom-color:var(--safety)}
+.bar .source{margin-left:auto;font-size:15px;font-weight:500}
 
-.btn{background:var(--button);color:var(--button-ink);border:0;border-radius:9px;padding:9px 16px;font-weight:600}
-.btn-quiet{background:transparent;border:1px solid var(--rule);border-radius:9px;padding:8px 14px;font-weight:500}
-.btn-quiet:hover:not(:disabled){border-color:var(--muted)}
-.seg{display:inline-flex;background:var(--sunken);border:1px solid var(--rule);border-radius:10px;padding:3px}
-.seg button{border:0;background:transparent;border-radius:7px;padding:6px 12px;font-size:14px;font-weight:500;color:var(--muted)}
-.seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(20,32,46,.12)}
-.tag{display:inline-block;font-size:12px;font-weight:600;color:var(--kraft);border:1px solid currentColor;border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+/* Headline: wide, heavy, set tight. */
+.headline{padding:18px 0 22px;max-width:62em}
+.headline h1{margin:0;font-size:clamp(30px,4.6vw,56px);line-height:1;font-weight:800;font-stretch:125%;letter-spacing:-.025em;max-width:18em}
+.headline p{margin:14px 0 0;font-size:18px;color:var(--muted);max-width:44em}
+
+/* Paper objects */
+.paper{background:var(--paper);color:var(--ink);border:var(--label-rule);border-radius:3px;box-shadow:0 1px 0 rgba(0,0,0,.08),0 10px 24px -12px rgba(0,0,0,.35)}
+.paper h2{font-size:18px;font-weight:700;font-stretch:87.5%;margin:0;letter-spacing:-.005em}
+.paper .lede{color:#4C545C;font-size:15px;margin:4px 0 0}
+.paper .muted{color:#4C545C}
+.paper .rule{border-top:var(--label-rule);margin:0}
+.paper-pad{padding:16px 18px}
+
+/* Anything printed on paper keeps paper inks, whatever the floor's theme. */
+.paper,.sheet{--muted:#4C545C;--rule:#D3D7DB;--sunken:#EEF0F2;--grid:#E3E6E9;--chart:#257de0;--chart-2:#f47230;--good:#167A4C;--bad:#C8321F;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647}
+
+/* Section shell for content below the stage: paper on the floor, not a card grid. */
+.sheet{background:var(--paper);color:var(--ink);border:var(--label-rule);border-radius:3px;padding:20px 22px}
+.sheet h2{font-size:21px;font-weight:800;font-stretch:100%;margin:0;letter-spacing:-.01em}
+.sheet .lede{color:#4C545C;font-size:15.5px;margin:6px 0 16px;max-width:62em}
+
+/* Controls */
+.btn{background:var(--safety);color:var(--safety-ink);border:2px solid var(--ink);border-radius:3px;padding:9px 16px;font-weight:700;font-stretch:87.5%;font-size:15.5px}
+.btn:hover:not(:disabled){filter:brightness(1.05)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn-quiet{background:var(--paper);color:var(--ink);border:2px solid var(--ink);border-radius:3px;padding:8px 14px;font-weight:600;font-stretch:87.5%;font-size:15px}
+.btn-quiet:hover:not(:disabled){background:#F3F4F5}
+.seg{display:inline-flex;border:2px solid var(--ink);border-radius:3px;background:var(--paper);overflow:hidden}
+.seg button{border:0;background:transparent;padding:7px 12px;font-size:14.5px;font-weight:600;font-stretch:87.5%;color:#3A4148}
+.seg button + button{border-left:2px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.tag{display:inline-block;font-size:12px;font-weight:700;font-stretch:87.5%;border:1.5px solid currentColor;border-radius:2px;padding:0 5px;margin-left:6px;vertical-align:1px;white-space:nowrap;color:#6B4A20}
 .tag.fragile{color:var(--bad)}
 
 /* 3D viewer */
-.canvas-wrap{position:relative;touch-action:none;cursor:grab;outline-offset:-3px}
+.canvas-wrap{position:relative;touch-action:none;cursor:grab;outline-offset:-4px}
 .canvas-wrap:active{cursor:grabbing}
 .canvas-wrap canvas{display:block;width:100%;height:100%}
-.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--surface);font-size:13px;padding:5px 8px;border-radius:6px;white-space:nowrap;transform:translate(12px,-120%);opacity:0;transition:opacity .1s;z-index:2}
-.hint{position:absolute;left:18px;bottom:12px;font-size:13px;color:var(--muted);pointer-events:none;transition:opacity .3s}
-.caption{position:absolute;left:12px;top:10px;max-width:calc(100% - 24px);font-size:15px;pointer-events:none;display:none;background:color-mix(in srgb,var(--surface) 88%,transparent);border:1px solid var(--rule);border-radius:10px;padding:8px 12px;z-index:1}
-.caption strong{font-weight:600}
-.caption .bar{display:block;width:220px;max-width:60%;height:6px;border-radius:3px;background:var(--sunken);margin-top:6px;overflow:hidden}
-.caption .bar i{display:block;height:100%;background:var(--kraft);border-radius:3px;transition:width .25s}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:13px;padding:5px 8px;border-radius:2px;white-space:nowrap;transform:translate(12px,-120%);opacity:0;transition:opacity .1s;z-index:3}
+.hint{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;font-size:13px;color:var(--muted);pointer-events:none;transition:opacity .3s;white-space:nowrap}
+.caption{position:absolute;left:50%;transform:translateX(-50%);top:14px;max-width:calc(100% - 24px);font-size:15px;pointer-events:none;display:none;
+  background:var(--paper);color:var(--ink);border:var(--label-rule);border-radius:3px;padding:8px 14px;z-index:2;text-align:center}
+.caption strong{font-weight:700}
+.caption .bar{display:block;width:240px;max-width:100%;height:6px;background:var(--sunken);margin:7px auto 0;overflow:hidden;border:1px solid var(--ink)}
+.caption .bar i{display:block;height:100%;background:var(--safety);transition:width .25s}
 .notice{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:24px}
-.notice p{max-width:28em;margin:0;font-size:17px}
+.notice p{max-width:28em;margin:0;font-size:17px;background:var(--paper);color:var(--ink);border:var(--label-rule);padding:14px 18px;border-radius:3px}
 
-footer{color:var(--muted);font-size:14px;padding:8px 0 40px}
-@media (max-width:480px){ .wrap{padding:0 16px} }
+footer{color:var(--muted);font-size:14px;padding:12px 0 40px}
+@media (max-width:480px){ .wrap{padding:0 16px} .headline p{font-size:16.5px} }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

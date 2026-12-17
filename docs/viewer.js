@@ -24,13 +24,80 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   host.prepend(renderer.domElement);
   const world = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 2000);
-  world.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.85));
+  // Near plane at 1 inch keeps depth precise enough that floor tape doesn't flicker into the floor.
+  const camera = new THREE.PerspectiveCamera(35, 1, 1, 2500);
+  const sky = new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.62);
+  world.add(sky);
   const sun = new THREE.DirectionalLight(0xffffff, 0.55);
-  sun.position.set(-1, 2, 1.4);
-  world.add(sun);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0005;
+  sun.shadow.radius = 4;
+  world.add(sun, sun.target);
+
+  // The warehouse floor: concrete that fades into the page, shared by every view.
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshLambertMaterial({ color: new THREE.Color(css("--floor-3d")) }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.05;
+  floor.receiveShadow = true;
+  world.add(floor);
+  function themeWorld() {
+    floor.material.color = new THREE.Color(css("--floor-3d"));
+    world.fog = new THREE.Fog(new THREE.Color(css("--fog")), 60, 260);
+  }
+  themeWorld();
+
+  // Light and shadow sized to what's on stage.
+  function lightFor(span) {
+    sun.position.set(-span * 1.2, span * 2.6, span * 1.6);
+    sun.target.position.set(0, 0, 0);
+    const c = sun.shadow.camera, r = span * 1.6;
+    c.left = -r; c.right = r; c.top = r; c.bottom = -r; c.near = 0.1; c.far = span * 8;
+    c.updateProjectionMatrix();
+    world.fog.near = span * 9;
+    world.fog.far = span * 30;
+  }
+
+  // Corrugated kraft board: a small canvas texture with flute lines, made once.
+  const kraftTexture = (() => {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 128;
+    const g = cv.getContext("2d");
+    g.fillStyle = "#c9955a";
+    g.fillRect(0, 0, 128, 128);
+    for (let x = 0; x < 128; x += 4) {
+      g.fillStyle = x % 8 ? "rgba(255,240,215,.05)" : "rgba(90,55,20,.05)";
+      g.fillRect(x, 0, 2, 128);
+    }
+    for (let i = 0; i < 500; i++) {
+      g.fillStyle = `rgba(${Math.random() < 0.5 ? "70,40,10" : "255,235,200"},.06)`;
+      g.fillRect(Math.random() * 128, Math.random() * 128, 1, 1);
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(3, 3);
+    return t;
+  })();
+
+  // Safety-yellow floor marking: a taped rectangle around a carton's footprint.
+  function stagingTape(l, w) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(css("--safety")) });
+    const pad = Math.max(l, w) * 0.18, band = Math.max(0.35, Math.max(l, w) * 0.035);
+    const L = l + pad * 2, W = w + pad * 2;
+    for (const [sx, sz, px, pz] of [[L, band, 0, -W / 2], [L, band, 0, W / 2], [band, W, -L / 2, 0], [band, W, L / 2, 0]]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(px, 0.03, pz);
+      m.receiveShadow = true;
+      g.add(m);
+    }
+    return g;
+  }
 
   const view = { theta: -0.75, phi: 1.0, dist: 40, target: new THREE.Vector3(), span: 12 };
   let groups = [], meshes = [], last = null;
@@ -68,10 +135,15 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     const g = new THREE.Group();
     const box = new THREE.BoxGeometry(c.l, c.h, c.w);
     // Inner faces only: from outside you see the far walls and floor, never a wall in the way.
-    const walls = new THREE.Mesh(box, new THREE.MeshLambertMaterial({ color: kraft, transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false }));
+    const walls = new THREE.Mesh(box, new THREE.MeshLambertMaterial({ map: kraftTexture, transparent: true, opacity: 0.5, side: THREE.BackSide, depthWrite: false }));
+    walls.receiveShadow = true;
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: kraft }));
     walls.position.y = edges.position.y = c.h / 2;
-    g.add(walls, edges);
+    // A shadow-only shell, so the carton casts a soft shadow on the floor without hiding what's inside.
+    const shell = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    shell.position.y = c.h / 2;
+    shell.castShadow = true;
+    g.add(walls, edges, shell);
     return g;
   }
 
@@ -85,6 +157,8 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     const { g, e } = geoCache.get(key);
     const color = new THREE.Color(itemColor(p.line ?? 0));
     const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color }));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     mesh.add(new THREE.LineSegments(e, new THREE.LineBasicMaterial({ color: color.clone().multiplyScalar(0.55) })));
     mesh.userData = { item: p, rest: new THREE.Vector3(p.x + p.l / 2 - c.l / 2, p.z + p.h / 2, p.y + p.w / 2 - c.w / 2) };
     mesh.position.copy(mesh.userData.rest);
@@ -120,6 +194,7 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     let maxH = 0, maxW = 0;
     for (const { carton: c, placed, cog } of shipments) {
       const g = cartonGroup(c);
+      g.add(stagingTape(c.l, c.w));
       g.position.x = x + c.l / 2;
       for (const p of placed) {
         const m = itemMesh(p, c);
@@ -137,9 +212,10 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     const span = Math.max(width, maxW, maxH);
     if (!keepView || Math.abs(span - view.span) > 0.01) {
       view.span = span;
-      view.dist = span * (shipments.length > 1 ? 2.2 : 2.7);
+      view.dist = span * (shipments.length > 1 ? 3.2 : 4.1);
       view.target.set(0, maxH * 0.42, 0);
     }
+    lightFor(span);
     if (animate && !reducedMotion) play();
     else showCount(meshes.length);
   }
@@ -195,8 +271,8 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     last = null;
     const scene = new THREE.Group();
     const span = Math.max(carton.l, carton.w, carton.h);
-    const grid = new THREE.GridHelper(span * 6, 24, new THREE.Color(css("--rule")), new THREE.Color(css("--rule")));
-    scene.add(grid);
+    scene.add(stagingTape(span * 1.4, span * 1.4));
+    lightFor(span * 1.5);
     const box = cartonGroup(carton);
     box.children.forEach((c) => (c.position.y -= carton.h / 2)); // center the carton on its body origin
     scene.add(box);
@@ -212,7 +288,7 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     world.add(scene);
     groups.push(scene);
     view.span = span * 1.6;
-    view.dist = span * 3.4;
+    view.dist = span * 4.4;
     view.target.set(0, span * 0.5, 0);
 
     const frames = result.frames;
@@ -311,7 +387,7 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
   }
 
   // Recolor if the system theme flips.
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => last && show(last, { keepView: true }));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { themeWorld(); if (last) show(last, { keepView: true }); else draw(); });
 
   return { show, snapshot, play, stop, showCount, playDrop, count: () => meshes.length, hideHint: () => (hint.style.opacity = 0) };
 }

@@ -2,6 +2,8 @@
 
 [![Tests](https://github.com/RamMallela/box-fit/actions/workflows/test.yml/badge.svg)](https://github.com/RamMallela/box-fit/actions/workflows/test.yml)
 
+<a href="https://rammallela.github.io/box-fit/"><img src="assets/hero.jpg" alt="Box Fit: a yoga gift order packed in 3D into a 12 by 10 by 8 carton on a warehouse floor, with a packing slip on the left and a shipping label on the right showing 7 lb billed, 65% filled, and 35% empty space within the EU limit" width="100%"></a>
+
 Packaging decisions sit where three real pressures meet: carriers bill by size, not just weight; regulators are capping empty space (the EU's packaging regulation limits e-commerce parcels to [50% empty space from 2030](https://eur-lex.europa.eu/EN/legal-content/summary/packaging-and-packaging-waste-from-2026.html)); and anything packed too loosely breaks in transit. Box Fit works on all three, in the browser:
 
 - **[Pack an order](https://rammallela.github.io/box-fit/):** find the smallest carton for one order, in 3D, and watch the search that finds it.
@@ -12,7 +14,7 @@ No install, no sign-up, no server: everything runs in your browser.
 
 ## Pack an order
 
-<img src="assets/demo-pack.gif" alt="Watching the search: six smaller cartons are ruled out, a sorting rule packs 81% of a yoga gift order into a 12 by 10 by 8 carton, then search finds an arrangement that fits everything" width="640">
+<img src="assets/demo-pack.gif" alt="Watching the search: six smaller cartons are ruled out, a sorting rule packs 81% of a yoga gift order into a 12 by 10 by 8 carton, then search finds an arrangement that fits everything" width="720">
 
 Carriers bill the larger of an order's actual weight and its carton's **dimensional weight** (length × width × height ÷ 139), so a carton that's too big pays to ship air. The yoga gift order above is 4.6 lb of goods:
 
@@ -28,7 +30,7 @@ Largest first places the fragile framed print where nothing can stack on it and 
 
 ## Drop test
 
-<img src="assets/demo-drop.gif" alt="A carton of wine glasses dropped flat, on an edge and on a corner, then vibrated: without void fill six items turn red; with air pillows everything survives" width="440">
+<img src="assets/demo-drop.gif" alt="A carton of wine glasses dropped flat, on an edge and on a corner, then vibrated: without void fill six items turn red; with air pillows everything survives" width="640">
 
 A smaller carton is cheaper, but does the order arrive in one piece? The drop test runs the packed carton through a sequence like parcel-shipping tests use: a flat drop from 30 in, an edge drop from 24 in, a corner drop from 18 in, then 2 s on a vibrating truck bed. A physics engine ([cannon-es](https://github.com/pmndrs/cannon-es)) simulates the carton and every item as rigid bodies.
 

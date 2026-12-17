@@ -4,196 +4,257 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Box Fit: pack an order</title>
-<meta name="description" content="Pack an order in 3D into the smallest carton that fits, watch the search work, and compare packing strategies by billed weight.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+<meta name="description" content="Pack an order in 3D into the smallest carton that fits, prove no smaller carton can work, and drop-test the result.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 3 29 9.5v13L16 29 3 22.5v-13z' fill='%23C9955A'/><path d='M3 9.5 16 16l13-6.5M16 16v13' stroke='%237A4E22' stroke-width='1.6' fill='none'/><path d='M9.5 6.2 22.6 12.8v4' stroke='%23F2C230' stroke-width='2.6' fill='none'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2.1.1">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.2.0">
 <style>
-.app{display:grid;grid-template-columns:minmax(320px,380px) 1fr;gap:20px;align-items:start}
-.presets{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px;padding:0;list-style:none}
-.presets button{background:transparent;border:1px solid var(--rule);border-radius:999px;padding:5px 12px;font-size:14px}
-.presets button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
-.items{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
-.item{display:grid;grid-template-columns:12px 1fr auto;gap:4px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--rule)}
-.swatch{width:12px;height:12px;border-radius:3px;align-self:start;margin-top:5px}
-.item .name{font-weight:600;font-size:15px}
-.item .dims{grid-column:2;font-size:13.5px;color:var(--muted)}
+/* The stage: full-bleed warehouse floor with paper objects laid on it. */
+.stage{position:relative;height:clamp(620px,calc(100vh - 150px),860px);border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);background:var(--bg-deep)}
+@media (prefers-color-scheme:dark){ .stage{border-color:#000} }
+#viewer{position:absolute;inset:0}
+.edge-l{left:max(16px,calc((100% - 1320px) / 2 + 24px))}
+.edge-r{right:max(16px,calc((100% - 1320px) / 2 + 24px))}
+.slip{position:absolute;top:20px;width:320px;max-height:calc(100% - 120px);display:flex;flex-direction:column;z-index:2}
+.label{position:absolute;top:20px;width:310px;z-index:2}
+.dock{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;z-index:2;
+  background:var(--paper);color:var(--ink);border:var(--label-rule);border-radius:3px;padding:8px 10px;box-shadow:0 10px 24px -12px rgba(0,0,0,.35)}
+.dock input[type=range]{width:150px;accent-color:var(--ink)}
+.dock .step{font-size:14px;min-width:3.8em;text-align:right;white-space:nowrap;font-weight:600;font-stretch:87.5%}
+
+/* Packing slip */
+.slip-head{display:flex;justify-content:space-between;align-items:baseline;padding:14px 16px 10px}
+.slip-head h2{font-size:20px;font-weight:800;font-stretch:112.5%}
+.slip-head span{font-size:13.5px;color:#4C545C}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0 16px 12px;list-style:none}
+.presets button{background:var(--paper);border:1.5px solid #9AA1A8;border-radius:2px;padding:4px 9px;font-size:13.5px;font-weight:600;font-stretch:87.5%;color:#2A2F35}
+.presets button:hover{border-color:var(--ink)}
+.presets button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.slip-body{overflow:auto;border-top:var(--label-rule)}
+.items{list-style:none;margin:0;padding:0}
+.item{display:grid;grid-template-columns:10px 1fr auto;gap:2px 10px;align-items:center;padding:9px 16px;border-bottom:1px dashed #A6ACB2}
+.swatch{width:10px;height:10px;align-self:start;margin-top:6px;display:inline-block}
+.item .name{font-weight:700;font-size:15px;font-stretch:93.75%}
+.item .dims{grid-column:2;font-size:13px;color:#4C545C}
 .qty{grid-row:1 / span 2;grid-column:3;display:flex;align-items:center;gap:2px}
-.qty button{width:32px;height:32px;border-radius:8px;border:1px solid var(--rule);background:var(--surface);line-height:1;font-size:18px}
-.qty output{min-width:24px;text-align:center;font-weight:600}
-.empty-list{color:var(--muted);padding:14px 0;border-bottom:1px solid var(--rule)}
-details.add{margin-top:14px}
-details.add summary{cursor:pointer;font-weight:600;font-size:15px;padding:4px 0}
+.qty button{width:28px;height:28px;border-radius:2px;border:1.5px solid var(--ink);background:var(--paper);line-height:1;font-size:16px;font-weight:700;color:var(--ink)}
+.qty output{min-width:22px;text-align:center;font-weight:700}
+.empty-list{color:#4C545C;padding:14px 16px}
+details.add{padding:10px 16px 14px}
+details.add summary{cursor:pointer;font-weight:700;font-size:15px;font-stretch:93.75%}
 .form{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
-.form label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
-.form .wide{grid-column:1 / -1}
-.form input[type=text],.form input[type=number]{width:100%;background:var(--sunken);border:1px solid var(--rule);border-radius:8px;padding:8px 9px;color:var(--ink);font-size:15px}
-.form .check{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px}
-.form .check input{width:18px;height:18px;accent-color:var(--kraft)}
+.form label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:#4C545C;font-weight:600}
+.form .full{grid-column:1 / -1}
+.form input[type=text],.form input[type=number]{width:100%;background:#fff;border:1.5px solid #8C939A;border-radius:2px;padding:6px 7px;color:var(--ink);font-size:15px}
+.form .check{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:500}
+.form .check input{width:17px;height:17px;accent-color:var(--ink)}
 .form .error{grid-column:1 / -1;color:var(--bad);font-size:14px;margin:0}
 
-.stage{overflow:hidden;display:flex;flex-direction:column}
-.stage-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:16px 18px 0;flex-wrap:wrap}
-.result-title{margin:0;font-size:26px;letter-spacing:-.02em;font-weight:700}
-.result-sub{margin:2px 0 0;color:var(--muted)}
-.result-sub strong{color:var(--ink);font-weight:600}
-.proof{margin:6px 0 0;font-size:14px;color:var(--muted)}
-.proof.best{color:var(--good);font-weight:600}
-#viewer{height:min(60vh,540px);min-height:340px}
-.controls{display:flex;align-items:center;gap:12px;padding:12px 18px 16px;border-top:1px solid var(--rule);flex-wrap:wrap}
-.controls input[type=range]{flex:1;min-width:120px;accent-color:var(--kraft)}
-.controls .step{font-size:14px;color:var(--muted);min-width:4.5em;text-align:right;white-space:nowrap}
+/* Shipping label */
+.label-top{padding:12px 16px 10px}
+.label-top .ship{font-size:13.5px;font-weight:600;color:#4C545C}
+.result-title{margin:2px 0 0;font-size:clamp(30px,3.2vw,40px);line-height:1;font-weight:800;font-stretch:125%;letter-spacing:-.03em;white-space:nowrap}
+.result-title.small{font-size:24px;white-space:normal}
+.cells{display:grid;grid-template-columns:1fr 1fr;border-top:var(--label-rule)}
+.cell{padding:9px 16px 10px}
+.cell + .cell{border-left:var(--label-rule)}
+.cell .k{font-size:13px;color:#4C545C;font-weight:600}
+.cell .v{font-size:28px;font-weight:800;font-stretch:87.5%;line-height:1.05}
+.cell .v small{font-size:15px;font-weight:700}
+.gauge-row{border-top:var(--label-rule);padding:10px 16px 12px}
+.gauge-row .k{display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:#4C545C}
+.gauge-row .k b{color:var(--ink)}
+.gauge{position:relative;height:14px;border:1.5px solid var(--ink);margin-top:6px;background:repeating-linear-gradient(90deg,#fff 0 6px,#F1F2F3 6px 7px)}
+.gauge i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+.gauge i.over{background:repeating-linear-gradient(-45deg,var(--bad) 0 5px,#E86A58 5px 10px)}
+.gauge .cap{position:absolute;top:-6px;bottom:-6px;left:50%;width:0;border-left:2px dashed var(--ink)}
+.gauge-note{font-size:12.5px;color:#4C545C;margin-top:5px}
+.result-sub{margin:0;padding:9px 16px;border-top:var(--label-rule);font-size:13.5px;color:#2A2F35}
+.proof{margin:0;padding:9px 16px;border-top:var(--label-rule);font-size:13.5px;font-weight:600;color:#3A4148}
+.proof.best{background:var(--ink);color:#fff}
+.label-foot{border-top:var(--label-rule);padding:10px 16px 12px}
+.label-foot .k{font-size:13px;font-weight:600;color:#4C545C;margin-bottom:6px}
+.label-foot .seg{display:flex}
+.label-foot .seg button{flex:1;padding:7px 6px}
 
-.below{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:20px 0 32px}
+/* Below the stage */
+.below{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:24px 0 24px}
+.span2{grid-column:1 / -1}
 table{width:100%;border-collapse:collapse;font-size:15px}
-th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--rule);vertical-align:top}
-th{font-weight:600;font-size:13.5px;color:var(--muted)}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid #D3D7DB;vertical-align:top}
+thead th{font-weight:700;font-size:13.5px;color:#4C545C;border-bottom:var(--label-rule)}
 td.r,th.r{text-align:right}
-tr.win td:first-child{font-weight:600}
-.verdict{margin:14px 0 0;font-size:15px}
+tr.win td:first-child{font-weight:700}
+.verdict{margin:14px 0 0;font-size:15.5px}
 .tried{list-style:none;margin:0;padding:0;font-size:15px;max-height:420px;overflow:auto}
-.tried li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--rule)}
-.tried li > span:last-child{color:var(--muted);text-align:right}
-.tried li.chosen > span:last-child{color:var(--good);font-weight:600}
-.tried .kind{font-size:12.5px;color:var(--muted);display:block}
-.how{grid-column:1 / -1}
-.drop-card{margin-top:20px}
+.tried li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #D3D7DB}
+.tried li > span:last-child{color:#4C545C;text-align:right}
+.tried li.chosen > span:last-child{color:var(--good);font-weight:700}
+.tried .kind{font-size:12.5px;color:#6A7178;display:block}
 .drop-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
-.drop-head .lede{max-width:60em}
 .drop-verdict{font-size:17px;margin:4px 0 12px}
-.drop-verdict strong{font-weight:600}
-.ok{color:var(--good);font-weight:600}
-.broke{color:var(--bad);font-weight:600}
+.ok{color:var(--good);font-weight:700}
+.broke{color:var(--bad);font-weight:700}
 .table-scroll{overflow-x:auto}
-.drop-note{font-size:14px;color:var(--muted);margin:12px 0 0;max-width:70em}
-.how ol{margin:6px 0 0;padding-left:20px;max-width:72em}
-.how li{margin:6px 0}
-@media (max-width:900px){
-  .app{grid-template-columns:1fr}
-  .stage{order:-1}
+.drop-note{font-size:14px;color:#4C545C;margin:12px 0 0;max-width:72em}
+.how ol{margin:10px 0 0;padding-left:22px;max-width:74em;columns:2;column-gap:40px}
+.how li{margin:0 0 12px;break-inside:avoid}
+
+@media (max-width:1060px){
+  .stage{height:auto;background:none;border:0}
+  #viewer{position:relative;height:64vw;min-height:320px;max-height:560px;background:var(--bg-deep);border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
+  .slip,.label,.dock{position:static;width:auto;max-height:none;transform:none;margin:16px}
+  .dock{flex-wrap:wrap;justify-content:center}
+  .dock input[type=range]{flex:1;min-width:120px}
+  .label{order:-1}
+  .stage{display:flex;flex-direction:column}
+  #viewer{order:-2}
+  .dock{order:-1}
   .below{grid-template-columns:1fr}
-  #viewer{height:64vw;min-height:300px}
+  .how ol{columns:1}
 }
-@media (max-width:480px){ .form{grid-template-columns:repeat(2,1fr)} .result-title{font-size:22px} }
+@media (max-width:480px){ .form{grid-template-columns:repeat(2,1fr)} .slip,.label,.dock{margin:12px 16px} }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header class="top">
-    <a class="brand" href="./">Box Fit</a>
+  <header class="bar">
+    <a class="wordmark" href="./" aria-label="Box Fit home">
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 29 9.5v13L16 29 3 22.5v-13z" fill="#C9955A"/><path d="M3 9.5 16 16l13-6.5M16 16v13" stroke="#7A4E22" stroke-width="1.6" fill="none"/><path d="M9.5 6.2 22.6 12.8v4" stroke="#F2C230" stroke-width="2.6" fill="none"/></svg>
+      Box Fit
+    </a>
     <nav class="tabs" aria-label="Pages">
       <a href="./" aria-current="page">Pack an order</a>
       <a href="lab.html">Carton lab</a>
     </nav>
     <a class="source" href="https://github.com/RamMallela/box-fit">Source on GitHub</a>
   </header>
-  <div class="intro">
-    <h1>Pack an order into the smallest carton</h1>
-    <p>Pick an order or build your own. Box Fit searches for the smallest carton that holds everything without stacking on fragile items or crushing light ones, then shows how much each packing strategy would be billed.</p>
+  <div class="headline">
+    <h1>The smallest carton that still arrives in one piece.</h1>
+    <p>Box Fit packs an order in 3D, proves when no smaller carton could work, and drop-tests the result. Smaller cartons ship for less, use less board, and stay inside the EU's 2030 limit of 50% empty space.</p>
   </div>
+</div>
 
-  <main class="app">
-    <section class="panel" aria-labelledby="order-h">
-      <h2 id="order-h">Order</h2>
+<main>
+  <section class="stage" aria-label="Packing stage">
+    <div class="canvas-wrap" id="viewer" aria-label="3D view of the packed carton. Drag to turn it, scroll or pinch to zoom, or use the arrow keys.">
+      <div class="caption" id="caption" aria-live="polite"></div>
+      <div class="notice" id="notice"><p id="notice-text"></p></div>
+    </div>
+
+    <aside class="slip paper edge-l" aria-labelledby="order-h">
+      <div class="slip-head"><h2 id="order-h">Packing slip</h2><span id="slip-count" class="num"></span></div>
       <ul class="presets" id="presets" aria-label="Sample orders"></ul>
-      <ul class="items" id="items" aria-label="Items in this order"></ul>
-      <details class="add">
-        <summary>Add an item</summary>
-        <form class="form" id="form" novalidate>
-          <label class="wide">Name<input type="text" name="name" placeholder="Candle (boxed)" maxlength="40"></label>
-          <label>Length, in<input type="number" name="l" min="0.1" step="0.25" inputmode="decimal"></label>
-          <label>Width, in<input type="number" name="w" min="0.1" step="0.25" inputmode="decimal"></label>
-          <label>Height, in<input type="number" name="h" min="0.1" step="0.25" inputmode="decimal"></label>
-          <label>Weight, lb<input type="number" name="weight" min="0" step="0.1" inputmode="decimal"></label>
-          <label class="check wide"><input type="checkbox" name="upright"> This side up (can spin, can't tip over)</label>
-          <label class="check wide"><input type="checkbox" name="fragile"> Fragile (nothing stacked on it)</label>
-          <p class="error" id="form-error" role="alert"></p>
-          <div class="wide"><button class="btn" type="submit">Add item</button></div>
-        </form>
-      </details>
-    </section>
+      <div class="slip-body">
+        <ul class="items" id="items" aria-label="Items in this order"></ul>
+        <details class="add">
+          <summary>Add an item</summary>
+          <form class="form" id="form" novalidate>
+            <label class="full">Name<input type="text" name="name" placeholder="Candle (boxed)" maxlength="40"></label>
+            <label>Length, in<input type="number" name="l" min="0.1" step="0.25" inputmode="decimal"></label>
+            <label>Width, in<input type="number" name="w" min="0.1" step="0.25" inputmode="decimal"></label>
+            <label>Height, in<input type="number" name="h" min="0.1" step="0.25" inputmode="decimal"></label>
+            <label>Weight, lb<input type="number" name="weight" min="0" step="0.1" inputmode="decimal"></label>
+            <label class="check full"><input type="checkbox" name="upright"> This side up (can spin, can't tip over)</label>
+            <label class="check full"><input type="checkbox" name="fragile"> Fragile (nothing stacked on it)</label>
+            <p class="error" id="form-error" role="alert"></p>
+            <div class="full"><button class="btn" type="submit">Add item</button></div>
+          </form>
+        </details>
+      </div>
+    </aside>
 
-    <section class="stage" aria-labelledby="result-title">
-      <div class="stage-head">
-        <div>
-          <p class="result-title" id="result-title">Packing…</p>
-          <p class="result-sub num" id="result-sub"></p>
-          <p class="proof" id="proof"></p>
-        </div>
-        <div class="seg" role="group" aria-label="Packing strategy" id="strategy">
+    <aside class="label paper edge-r" aria-labelledby="result-title">
+      <div class="label-top">
+        <div class="ship" id="ship-label">Ship in</div>
+        <p class="result-title num" id="result-title">Packing…</p>
+      </div>
+      <div class="cells" id="cells">
+        <div class="cell"><div class="k">Billed as</div><div class="v num" id="m-billed">–</div></div>
+        <div class="cell"><div class="k">Carton filled</div><div class="v num" id="m-fill">–</div></div>
+      </div>
+      <div class="gauge-row" id="gauge-row">
+        <div class="k"><span>Empty space</span><b class="num" id="m-empty">–</b></div>
+        <div class="gauge" role="img" id="gauge" aria-label="Empty space"><i id="gauge-fill"></i><span class="cap" title="EU limit from 2030: 50%"></span></div>
+        <div class="gauge-note" id="gauge-note">Dashed line: the EU's 50% limit from 2030</div>
+      </div>
+      <p class="result-sub num" id="result-sub"></p>
+      <p class="proof" id="proof"></p>
+      <div class="label-foot">
+        <div class="k" id="strategy-k">Packing strategy</div>
+        <div class="seg" role="group" aria-labelledby="strategy-k" id="strategy">
           <button type="button" data-s="search" aria-pressed="true">Search</button>
           <button type="button" data-s="largest" aria-pressed="false">Largest first</button>
           <button type="button" data-s="listed" aria-pressed="false">Pick order</button>
         </div>
       </div>
-      <div class="canvas-wrap" id="viewer" aria-label="3D view of the packed carton. Drag to turn it, scroll or pinch to zoom, or use the arrow keys.">
-        <div class="caption" id="caption" aria-live="polite"></div>
-        <div class="notice" id="notice"><p id="notice-text"></p></div>
+    </aside>
+
+    <div class="dock">
+      <button class="btn-quiet" type="button" id="replay">Replay</button>
+      <button class="btn-quiet" type="button" id="watch">Watch the search</button>
+      <button class="btn" type="button" id="drop">Drop test</button>
+      <label class="sr" for="steps">Items shown</label>
+      <input type="range" id="steps" min="0" max="0" value="0">
+      <span class="step num" id="step-label"></span>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <section class="sheet" id="drop-card" hidden aria-labelledby="drop-h" style="margin-top:24px">
+      <div class="drop-head">
+        <div>
+          <h2 id="drop-h">Drop test</h2>
+          <p class="lede">Dropped flat from 30 in, on an edge from 24 in and on a corner from 18 in, then 2 s on a vibrating truck bed. An item breaks when its peak shock, in G, beats its fragility rating.</p>
+        </div>
+        <div class="seg" role="group" aria-label="Which drop test to watch" id="drop-mode">
+          <button type="button" data-fill="0" aria-pressed="true">No void fill</button>
+          <button type="button" data-fill="1" aria-pressed="false">With air pillows</button>
+        </div>
       </div>
-      <div class="controls">
-        <button class="btn-quiet" type="button" id="replay">Replay</button>
-        <button class="btn-quiet" type="button" id="watch">Watch the search</button>
-        <button class="btn-quiet" type="button" id="drop">Drop test</button>
-        <label class="sr" for="steps">Items shown</label>
-        <input type="range" id="steps" min="0" max="0" value="0">
-        <span class="step num" id="step-label"></span>
+      <p class="drop-verdict" id="drop-verdict" aria-live="polite"></p>
+      <div class="table-scroll">
+        <table class="num">
+          <thead><tr><th>Item</th><th class="r">Survives up to</th><th class="r">Peak, no fill</th><th class="r">Peak, air pillows</th></tr></thead>
+          <tbody id="drop-table"></tbody>
+        </table>
       </div>
+      <p class="drop-note" id="drop-note"></p>
     </section>
-  </main>
 
-  <section class="card drop-card" id="drop-card" hidden aria-labelledby="drop-h">
-    <div class="drop-head">
-      <div>
-        <h2 id="drop-h">Drop test</h2>
-        <p class="lede">The packed carton is dropped flat from 30 in, on an edge from 24 in, on a corner from 18 in, then rides a vibrating truck bed. An item breaks when its peak shock, in G, beats its fragility rating.</p>
-      </div>
-      <div class="seg" role="group" aria-label="Which drop test to watch" id="drop-mode">
-        <button type="button" data-fill="0" aria-pressed="true">No void fill</button>
-        <button type="button" data-fill="1" aria-pressed="false">With air pillows</button>
-      </div>
+    <div class="below">
+      <section class="sheet">
+        <h2>Strategies compared</h2>
+        <p class="lede">The same order, packed three ways. Carriers bill the larger of the actual weight and the carton's dimensional weight (length × width × height ÷ 139).</p>
+        <table class="num">
+          <thead><tr><th>Strategy</th><th>Carton</th><th class="r">Full</th><th class="r">Billed as</th></tr></thead>
+          <tbody id="compare"></tbody>
+        </table>
+        <p class="verdict" id="verdict"></p>
+      </section>
+      <section class="sheet">
+        <h2>Cartons tried</h2>
+        <p class="lede">Smallest first. "Can't work" is proven by size, volume or weight; "Didn't fit" means the strategy found no arrangement.</p>
+        <ul class="tried num" id="tried"></ul>
+      </section>
+      <section class="sheet how span2">
+        <h2>How it packs</h2>
+        <ol>
+          <li><strong>Rule out what can't work.</strong> A carton with less room than the items, one too short for any item, or an order over 50 lb is skipped without packing. The smallest carton that survives is the floor: nothing smaller can work.</li>
+          <li><strong>Place each item in the lowest open corner.</strong> Each placed item opens new corners to its right, behind it and on top of it. An item goes in the lowest, then rear-most, then left-most corner where it fits, trying up to six orientations (two for this-side-up items).</li>
+          <li><strong>Obey the packing rules.</strong> At least 75% of an item's base must rest on something, nothing goes on a fragile item, and nothing rests on an item under half its weight.</li>
+          <li><strong>Search.</strong> Search tries five sorting rules first. If none fits a carton, it searches over hundreds of item orders with simulated annealing: swap or move items in the sequence, keep changes that pack more, and sometimes accept a worse order to escape dead ends.</li>
+          <li><strong>Drop test.</strong> A physics simulation (cannon-es) drops and shakes the packed carton. Each item's peak shock uses the standard cushioned-impact model, G = Δv·ω/g. Air pillows soften impacts and slow loose items, but they need room: they reach full effect only with 40% empty space.</li>
+          <li><strong>Split if it must.</strong> An order that no single carton can hold is split: fill the largest carton, shrink it to the smallest that still fits, and repeat.</li>
+        </ol>
+      </section>
     </div>
-    <p class="drop-verdict" id="drop-verdict" aria-live="polite"></p>
-    <div class="table-scroll">
-      <table class="num">
-        <thead><tr><th>Item</th><th class="r">Survives up to</th><th class="r">Peak, no fill</th><th class="r">Peak, air pillows</th></tr></thead>
-        <tbody id="drop-table"></tbody>
-      </table>
-    </div>
-    <p class="drop-note" id="drop-note"></p>
-  </section>
-
-  <section class="below">
-    <div class="card">
-      <h2>Strategies compared</h2>
-      <p class="lede">The same order, packed three ways. Carriers bill the larger of the actual weight and the carton's dimensional weight (length × width × height ÷ 139).</p>
-      <table class="num">
-        <thead><tr><th>Strategy</th><th>Carton</th><th class="r">Full</th><th class="r">Billed as</th></tr></thead>
-        <tbody id="compare"></tbody>
-      </table>
-      <p class="verdict" id="verdict"></p>
-    </div>
-    <div class="card">
-      <h2>Cartons tried</h2>
-      <p class="lede">Smallest first. "Can't work" is proven by size, volume or weight; "Didn't fit" means the strategy found no arrangement.</p>
-      <ul class="tried num" id="tried"></ul>
-    </div>
-    <div class="card how">
-      <h2>How it packs</h2>
-      <ol>
-        <li><strong>Rule out what can't work.</strong> A carton with less room than the items, one too short for any item, or an order over 50 lb is skipped without packing. The smallest carton that survives is the floor: nothing smaller can work.</li>
-        <li><strong>Place each item in the lowest open corner.</strong> Each placed item opens new corners to its right, behind it and on top of it. An item goes in the lowest, then rear-most, then left-most corner where it fits, trying up to six orientations (two for this-side-up items).</li>
-        <li><strong>Obey the packing rules.</strong> At least 75% of an item's base must rest on something, nothing goes on a fragile item, and nothing rests on an item under half its weight.</li>
-        <li><strong>Search.</strong> Search tries five sorting rules first. If none fits a carton, it searches over hundreds of item orders with simulated annealing: swap or move items in the sequence, keep changes that pack more, and sometimes accept a worse order to escape dead ends.</li>
-        <li><strong>Drop test.</strong> A physics simulation (cannon-es) drops and shakes the packed carton. Each item's peak shock uses the standard cushioned-impact model, G = Δv·ω/g: its change in speed in each impact times the stiffness of what cushions it. Air pillows soften impacts and slow loose items, but they need room: they reach full effect only with 40% empty space.</li>
-        <li><strong>Split if it must.</strong> An order that no single carton can hold is split: fill the largest carton, shrink it to the smallest that still fits, and repeat.</li>
-      </ol>
-    </div>
-  </section>
-  <footer>Built by <a href="https://github.com/RamMallela">Ram Mallela</a>. Sizes in inches and pounds. Dimensional weight uses the 139 divisor UPS and FedEx apply to daily rates.</footer>
-</div>
+    <footer>Built by <a href="https://github.com/RamMallela">Ram Mallela</a>. Sizes in inches and pounds. Dimensional weight uses the 139 divisor UPS and FedEx apply to daily rates.</footer>
+  </div>
+</main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script type="module" src="app.js?v=2.1.1"></script>
+<script type="module" src="app.js?v=2.2.0"></script>
 </body>
 </html>

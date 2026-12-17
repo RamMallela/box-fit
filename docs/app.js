@@ -1,7 +1,7 @@
-import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js?v=2.1.1";
-import { ORDERS } from "./orders.js?v=2.1.1";
-import { createViewer } from "./viewer.js?v=2.1.1";
-import { FRAGILITY } from "./droptest.js?v=2.1.1";
+import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js?v=2.2.0";
+import { ORDERS } from "./orders.js?v=2.2.0";
+import { createViewer } from "./viewer.js?v=2.2.0";
+import { FRAGILITY } from "./droptest.js?v=2.2.0";
 
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => (Math.round(n * 100) / 100).toString();
@@ -30,13 +30,15 @@ function renderPresets() {
 }
 
 function renderItems() {
+  const units = state.lines.reduce((n, l) => n + l.qty, 0);
+  $("#slip-count").textContent = units ? `${units} item${units > 1 ? "s" : ""}, ${fmt(state.lines.reduce((w, l) => w + l.qty * l.weight, 0))} lb` : "";
   if (!state.lines.length) {
     $("#items").innerHTML = `<li class="empty-list">No items yet. Pick a sample order above or add an item below.</li>`;
     return;
   }
   $("#items").innerHTML = state.lines.map((l, i) => `
     <li class="item">
-      <span class="swatch" style="background:var(--s${(i % 8) + 1})"></span>
+      <span class="swatch" style="background:var(--s${(i % 8) + 1})" aria-hidden="true"></span>
       <span class="name">${esc(l.name)}${l.upright ? `<span class="tag">This side up</span>` : ""}${l.fragile ? `<span class="tag fragile">Fragile</span>` : ""}</span>
       <span class="dims num">${fmt(l.l)} × ${fmt(l.w)} × ${fmt(l.h)} in, ${fmt(l.weight)} lb</span>
       <span class="qty">
@@ -157,10 +159,26 @@ function show(animate) {
   $("#drop-card").hidden = true;
   $("#watch").title = watchable ? "" : "Pick Search and an order with more than one carton to try";
 
+  const title = $("#result-title");
+  const metrics = (billed, fill, empty) => {
+    $("#m-billed").innerHTML = billed == null ? "–" : `${billed}<small> lb</small>`;
+    $("#m-fill").textContent = fill == null ? "–" : pct(fill);
+    $("#m-empty").textContent = empty == null ? "–" : pct(empty);
+    const bar = $("#gauge-fill");
+    bar.style.width = empty == null ? "0" : `${Math.min(100, empty * 100)}%`;
+    bar.className = empty != null && empty > 0.5 ? "over" : "";
+    $("#gauge").setAttribute("aria-label", empty == null ? "Empty space" : `Empty space ${pct(empty)}; the EU limit from 2030 is 50%`);
+    $("#gauge-note").textContent = empty == null ? "Dashed line: the EU's 50% limit from 2030"
+      : empty > 0.5 ? `Over the EU's 50% limit from 2030, by ${pct(empty - 0.5)}` : "Within the EU's 50% limit from 2030";
+  };
   if (!ships.length) {
-    $("#result-title").textContent = r.reason === "empty" ? "No items" : "No carton fits";
+    $("#ship-label").textContent = "Ship in";
+    title.textContent = r.reason === "empty" ? "No items" : "No carton fits";
+    title.classList.add("small");
+    metrics(null, null, null);
     $("#result-sub").textContent = "";
     $("#proof").textContent = "";
+    $("#proof").className = "proof";
     $("#notice-text").innerHTML = r.reason === "empty"
       ? "Add an item to see it packed."
       : `${esc(r.item?.name ?? "One item")} is longer than every carton here. Ship it on its own or in a custom box.`;
@@ -173,15 +191,21 @@ function show(animate) {
   const proof = $("#proof");
   if (ships.length > 1) {
     const weight = ships.reduce((a, x) => a + x.stats.weight, 0);
-    $("#result-title").textContent = `Ships in ${ships.length} cartons`;
-    $("#result-sub").innerHTML = `${ships.map((x) => x.carton.name).join(" + ")}, ${fmt(weight)} lb of goods, billed as <strong>${billedOf(r)} lb</strong> in total`;
+    const itemVol = ships.reduce((a, x) => a + x.stats.itemVolume, 0), boxVol = ships.reduce((a, x) => a + x.stats.cartonVolume, 0);
+    $("#ship-label").textContent = `Ship in ${ships.length} cartons`;
+    title.textContent = ships.map((x) => x.carton.name).join(" + ");
+    title.classList.add("small");
+    metrics(billedOf(r), itemVol / boxVol, 1 - itemVol / boxVol);
+    $("#result-sub").textContent = `${fmt(weight)} lb of goods in total.`;
     proof.className = "proof";
     proof.textContent = weight > MAX_WEIGHT ? `The order weighs more than the ${MAX_WEIGHT} lb a single carton can hold.` : "No single carton holds every item.";
   } else {
     const s = r.stats;
-    $("#result-title").textContent = `${r.carton.name} carton`;
-    $("#result-sub").innerHTML = `<strong>${pct(s.fill)} full</strong>, ${fmt(s.weight)} lb of goods, billed as <strong>${s.billable} lb</strong>. ` +
-      `Center of gravity ${pct(s.offCenter)} off-center, ${pct(s.cogHeight)} up.`;
+    $("#ship-label").textContent = "Ship in";
+    title.textContent = r.carton.name;
+    title.classList.remove("small");
+    metrics(s.billable, s.fill, 1 - s.fill);
+    $("#result-sub").textContent = `${fmt(s.weight)} lb of goods. Center of gravity ${pct(s.offCenter)} off-center, ${pct(s.cogHeight)} up.`;
     if (r.floor && r.floor.name === r.carton.name) {
       proof.className = "proof best";
       proof.textContent = "✓ Smallest possible: every smaller carton fails a size, volume or weight check.";
@@ -229,7 +253,7 @@ function runDrop() {
   // If the physics engine can't load (offline, or blocked by an extension), say so rather than hang.
   const timer = setTimeout(() => fail("The drop test is taking too long to start. Its physics engine loads from cdn.jsdelivr.net: check your connection or any content blocker, then try again."), 20000);
   try {
-    dropWorker ??= new Worker(new URL("./drop-worker.js?v=2.1.1", import.meta.url), { type: "module" });
+    dropWorker ??= new Worker(new URL("./drop-worker.js?v=2.2.0", import.meta.url), { type: "module" });
   } catch {
     fail("This browser can't run the drop test. Try a current version of Chrome, Edge, Firefox or Safari.");
     return;
