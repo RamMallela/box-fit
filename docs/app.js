@@ -1,7 +1,7 @@
-import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js?v=3.2.0";
-import { ORDERS } from "./orders.js?v=3.2.0";
-import { createViewer } from "./viewer.js?v=3.2.0";
-import { CLASSES, CLASS_ORDER, classOf, chooseProtected, planOrder, insideLining, DESIGN_DROP_IN, SAFETY } from "./protection.js?v=3.2.0";
+import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js?v=3.2.1";
+import { ORDERS } from "./orders.js?v=3.2.1";
+import { createViewer } from "./viewer.js?v=3.2.1";
+import { CLASSES, CLASS_ORDER, classOf, chooseProtected, planOrder, insideLining, DESIGN_DROP_IN, SAFETY } from "./protection.js?v=3.2.1";
 
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => (Math.round(n * 100) / 100).toString();
@@ -116,6 +116,7 @@ $("#protect").addEventListener("click", (e) => {
   if (!b || (b.dataset.p === "1") === state.protect) return;
   state.protect = b.dataset.p === "1";
   document.querySelectorAll("#protect button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  drop.run = state.protect ? "prot" : "bare";
   repack();
 });
 
@@ -306,6 +307,8 @@ function runDrop() {
   // Both packings of this order, each in its own carton: bare products, and the protected packing.
   const bare = chooseCarton(state.lines, "search"), prot = chooseProtected(state.lines, "search");
   if (!bare.carton || !prot.carton) return;
+  // Play the packing chosen in the Packing switch first; the other one is a click away.
+  drop.run = state.protect ? "prot" : "bare";
   const run = ++state.playing;
   const id = ++dropId;
   $("#drop").disabled = true;
@@ -320,7 +323,7 @@ function runDrop() {
   // If the physics engine can't load (offline, or blocked by an extension), say so rather than hang.
   const timer = setTimeout(() => fail("The drop test is taking too long to start. Its physics engine loads from cdn.jsdelivr.net: check your connection or any content blocker, then try again."), 25000);
   try {
-    dropWorker ??= new Worker(new URL("./drop-worker.js?v=3.2.0", import.meta.url), { type: "module" });
+    dropWorker ??= new Worker(new URL("./drop-worker.js?v=3.2.1", import.meta.url), { type: "module" });
   } catch {
     fail("This browser can't run the drop test. Try a current version of Chrome, Edge, Firefox or Safari.");
     return;

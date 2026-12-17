@@ -1,6 +1,6 @@
 {
   "name": "box-fit",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "description": "3D carton packing with a watchable search, and a lab that picks which carton sizes a warehouse should stock.",
   "type": "module",
   "private": true,
