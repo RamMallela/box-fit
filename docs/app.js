@@ -1,6 +1,7 @@
 import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js";
 import { ORDERS } from "./orders.js";
 import { createViewer } from "./viewer.js";
+import { FRAGILITY } from "./droptest.js";
 
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => (Math.round(n * 100) / 100).toString();
@@ -151,6 +152,9 @@ function show(animate) {
   const notice = $("#notice");
   const watchable = state.strategy === "search" && r.carton && (r.trace.length > 1 || r.tried.length);
   $("#watch").disabled = !watchable;
+  $("#drop").disabled = !r.carton;
+  $("#drop").title = r.carton ? "" : "The drop test runs on single-carton orders";
+  $("#drop-card").hidden = true;
   $("#watch").title = watchable ? "" : "Pick Search and an order with more than one carton to try";
 
   if (!ships.length) {
@@ -202,6 +206,77 @@ function setSteps(n, max) {
 }
 
 $("#steps").addEventListener("input", (e) => { state.playing++; caption(null); viewer.stop(); viewer.showCount(+e.target.value); });
+
+/* ---------- Drop test ---------- */
+
+let dropWorker = null, dropId = 0;
+const drop = { result: null, fill: false };
+
+function runDrop() {
+  const r = state.results[state.strategy];
+  if (!r.carton) return;
+  const run = ++state.playing;
+  const id = ++dropId;
+  $("#drop").disabled = true;
+  caption("Running the drop test…");
+  dropWorker ??= new Worker(new URL("./drop-worker.js", import.meta.url), { type: "module" });
+  dropWorker.onerror = () => {
+    caption("The drop test couldn't load its physics engine. Check your connection and try again.");
+    $("#drop").disabled = false;
+  };
+  dropWorker.onmessage = ({ data }) => {
+    if (data.id !== dropId || run !== state.playing) return;
+    $("#drop").disabled = false;
+    drop.result = { ...data, carton: r.carton, placed: r.placed };
+    renderDrop();
+    playDrop(run);
+  };
+  // Strip the packing down to what the simulation needs.
+  const placed = r.placed.map(({ uid, line, name, x, y, z, l, w, h, weight, fragile }) => ({ uid, line, name, x, y, z, l, w, h, weight, fragile }));
+  dropWorker.postMessage({ id, carton: { l: r.carton.l, w: r.carton.w, h: r.carton.h, name: r.carton.name }, placed });
+}
+
+function renderDrop() {
+  const { bare, fill } = drop.result;
+  $("#drop-card").hidden = false;
+  const status = (i) => `<span class="${i.damaged ? "broke" : "ok"}">${Math.round(i.peakG)} G ${i.damaged ? "✗ breaks" : "✓"}</span>`;
+  $("#drop-table").innerHTML = bare.items.map((b, k) => {
+    const f = fill.items[k];
+    return `<tr><td><span class="swatch" style="display:inline-block;margin-right:8px;background:var(--s${(b.line % 8) + 1})"></span>${esc(b.name)}${b.fragile ? `<span class="tag fragile">Fragile</span>` : ""}</td>
+      <td class="r">${b.rating} G</td><td class="r">${status(b)}</td><td class="r">${status(f)}</td></tr>`;
+  }).join("");
+  const say = (res) => (res.survived ? `<span class="ok">everything survives</span>` : `<span class="broke">${res.damaged} item${res.damaged > 1 ? "s" : ""} break${res.damaged > 1 ? "" : "s"}</span>`);
+  $("#drop-verdict").innerHTML = `Without void fill, ${say(bare)}. With air pillows, ${say(fill)}.`;
+  const empty = bare.emptyShare;
+  $("#drop-note").innerHTML = `This carton is ${pct(empty)} empty space. ` +
+    (empty > 0.5
+      ? `That's over the 50% limit the EU's packaging regulation sets for e-commerce parcels from 2030, and air pillows count as empty space, so they don't help with that limit.`
+      : `That's within the 50% limit the EU's packaging regulation sets for e-commerce parcels from 2030.`) +
+    (fill.cushioning < 0.999 ? ` Air pillows reach ${pct(fill.cushioning)} of their full effect here, because they need about 40% empty space to work.` : "") +
+    ` Ratings are typical fragility levels: ${FRAGILITY.fragile} G for fragile items, ${FRAGILITY.normal} G for everyday packaged goods.`;
+}
+
+async function playDrop(run = ++state.playing) {
+  const d = drop.result;
+  const res = drop.fill ? d.fill : d.bare;
+  viewer.hideHint();
+  await viewer.playDrop(d.carton, d.placed, res, {
+    onPhase: (label) => { if (run === state.playing) caption(`<strong>${label}</strong>${drop.fill ? ", with air pillows" : ", no void fill"}`); },
+  });
+  if (run !== state.playing) return;
+  caption(res.survived
+    ? `<strong>Survived.</strong> Peak shock ${Math.round(Math.max(...res.items.map((i) => i.peakG)))} G.`
+    : `<strong>${res.damaged} item${res.damaged > 1 ? "s" : ""} broke</strong> (shown in red). Try it with air pillows.`);
+}
+
+$("#drop").addEventListener("click", runDrop);
+$("#drop-mode").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-fill]");
+  if (!b) return;
+  drop.fill = b.dataset.fill === "1";
+  document.querySelectorAll("#drop-mode button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  if (drop.result) playDrop();
+});
 $("#replay").addEventListener("click", () => { state.playing++; caption(null); show(true); });
 
 /* ---------- Search playback ---------- */

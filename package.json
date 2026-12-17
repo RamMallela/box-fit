@@ -1,6 +1,6 @@
 {
   "name": "box-fit",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "3D carton packing with a watchable search, and a lab that picks which carton sizes a warehouse should stock.",
   "type": "module",
   "private": true,
@@ -8,5 +8,8 @@
     "test": "node --test \"tests/**/*.test.js\"",
     "benchmark": "node scripts/benchmark.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "cannon-es": "0.20.0"
+  }
 }

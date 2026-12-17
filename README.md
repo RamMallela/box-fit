@@ -2,9 +2,10 @@
 
 [![Tests](https://github.com/RamMallela/box-fit/actions/workflows/test.yml/badge.svg)](https://github.com/RamMallela/box-fit/actions/workflows/test.yml)
 
-Two warehouse packing problems, solved in the browser:
+Packaging decisions sit where three real pressures meet: carriers bill by size, not just weight; regulators are capping empty space (the EU's packaging regulation limits e-commerce parcels to [50% empty space from 2030](https://eur-lex.europa.eu/EN/legal-content/summary/packaging-and-packaging-waste-from-2026.html)); and anything packed too loosely breaks in transit. Box Fit works on all three, in the browser:
 
 - **[Pack an order](https://rammallela.github.io/box-fit/):** find the smallest carton for one order, in 3D, and watch the search that finds it.
+- **Drop test:** drop and shake the packed carton in a physics simulation and see what breaks, with and without void fill.
 - **[Carton lab](https://rammallela.github.io/box-fit/lab.html):** decide which carton sizes a warehouse should stock, by packing 10,000 orders against 30 sizes and choosing the cheapest set.
 
 No install, no sign-up, no server: everything runs in your browser.
@@ -24,6 +25,22 @@ Carriers bill the larger of an order's actual weight and its carton's **dimensio
 Largest first places the fragile framed print where nothing can stack on it and runs out of room. Search finds an order that leaves the print for last.
 
 **What it handles:** rotations, this-side-up items (spin, never tip), fragile items (nothing on top), crush protection (nothing rests on an item under half its weight), 75% base support, a 50 lb carton limit, and orders that need splitting across cartons. Each result shows the center of gravity and whether the carton is **provably** the smallest possible.
+
+## Drop test
+
+<img src="assets/demo-drop.gif" alt="A carton of wine glasses dropped flat, on an edge and on a corner, then vibrated: without void fill six items turn red; with air pillows everything survives" width="440">
+
+A smaller carton is cheaper, but does the order arrive in one piece? The drop test runs the packed carton through a sequence like parcel-shipping tests use: a flat drop from 30 in, an edge drop from 24 in, a corner drop from 18 in, then 2 s on a vibrating truck bed. A physics engine ([cannon-es](https://github.com/pmndrs/cannon-es)) simulates the carton and every item as rigid bodies.
+
+Each item breaks if its peak shock beats its **fragility rating**, the measure packaging engineers use: 40 G for fragile items, 115 G for everyday packaged goods. Peak shock uses the textbook model for a cushioned impact, G = Δv·ω/g: the item's change in speed in each impact (from the simulation) times the natural frequency of what cushions it.
+
+| Wine and glasses, 12 × 12 × 12 | No void fill | Air pillows |
+|---|---|---|
+| Wine glasses (fragile, 40 G) | 83–91 G, all 4 break | 16–21 G, all survive |
+| Wine bottles (fragile, 40 G) | 83–87 G, both break | 18–19 G, both survive |
+| Corkscrew (115 G) | 86 G, survives | 21 G, survives |
+
+Air pillows need room to work, so their effect scales with empty space and reaches full strength at 40% empty. That's the real tension: the EU cap pushes cartons fuller, while cushioning needs some space. A carton about 50–60% full gets both.
 
 ## Carton lab
 
@@ -69,7 +86,7 @@ You can change the number of orders, generate a new order history, or change the
 
 ## Tests
 
-`npm test` runs 29 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
+`npm test` runs 37 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
 
 - every packing of 400 generated orders, with all three strategies, obeys every rule: no overlaps, nothing outside the carton, no item resized or tipped, 75% support, nothing on fragile items, no crushing, 50 lb limit
 - Search never needs a bigger carton than either simple strategy
@@ -77,13 +94,15 @@ You can change the number of orders, generate a new order history, or change the
 - split orders keep every item and respect the weight limit
 - the assortment optimizer matches brute force; more sizes never cost more; nothing beats the floor
 - order generation is repeatable from its seed
+- drop test: bare glass breaks and cushioned glass survives; sturdy items survive what breaks glass; void fill lowers every item's peak; a completely full carton gets no benefit from fill; no item ever leaves the carton; results are deterministic
 
 ## Run it locally
 
-You need [Node.js](https://nodejs.org) 22 or newer for the tests. The site is plain HTML and JavaScript with three.js for 3D.
+You need [Node.js](https://nodejs.org) 22 or newer for the tests. The site is plain HTML and JavaScript, with three.js for 3D and cannon-es for physics.
 
 ```bash
-npm test                 # 29 tests
+npm install              # installs the physics engine for the tests
+npm test                 # 37 tests
 npm run benchmark        # reproduce the numbers above
 cd docs && python -m http.server 8000   # then open http://localhost:8000
 ```
@@ -93,12 +112,14 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 - **Made-up data.** Products, orders and prices are invented for illustration. Postage is a simple per-pound rate, not any carrier's rate card or zones.
 - **Rectangular items only**, aligned with the carton walls; soft goods don't compress.
 - **A heuristic, not a proof**, except where it says so: packing is NP-hard. When Search's carton is above the floor, a smaller one might still work.
+- **The drop test is a model, not a lab test.** Items are rigid boxes, void fill is modeled as cushioning and drag rather than individual pillows, and fragility ratings are typical values, not measured ones.
 - **The lab tests fits with the five sorting rules, not the full search**, to stay fast, so a few orders land in a slightly larger carton than the pack page would choose.
 
 ## Roadmap
 
-- [ ] **Drop test:** a physics simulation that shakes the packed carton, scoring packings on whether they survive a delivery truck
-- [ ] **Beat the algorithm:** drag and rotate items into the carton yourself, then compare with Search
+- [x] **Drop test:** physics simulation of drops and truck vibration, with fragility ratings and void fill
+- [ ] **Packaging decision model:** a neural network, trained in PyTorch on simulated orders and drop tests, that predicts the right packaging and the damage risk; EU empty-space compliance in the lab
+- [ ] **Robot packing:** items arrive on a conveyor one at a time; a deep reinforcement learning agent places them, against the rules and against you
 - [ ] **Trailer loading:** pallets in a truck, loaded by delivery stop under axle weight limits
 - [ ] Upload your own order history (CSV) to the lab
 
@@ -108,7 +129,9 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 docs/packer.js       packing engine: rules, strategies, search, split (no dependencies)
 docs/lab.js          order generator, cost model, p-median optimizer
 docs/lab-worker.js   runs the lab off the main thread
-docs/viewer.js       3D carton viewer (three.js)
+docs/droptest.js     drop test physics and damage model (cannon-es)
+docs/drop-worker.js  runs the drop test off the main thread
+docs/viewer.js       3D carton viewer and drop playback (three.js)
 docs/app.js          Pack an order page
 docs/lab-app.js      Carton lab page and its charts
 tests/               node:test suites

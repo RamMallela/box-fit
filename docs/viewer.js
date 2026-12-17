@@ -19,7 +19,7 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     notice.innerHTML = "<p>The 3D view couldn't load. Check your connection and refresh; every number on the page still works.</p>";
     host.append(notice);
     const noop = () => {};
-    return { show: noop, snapshot: noop, play: noop, stop: noop, showCount: noop, count: () => 0 };
+    return { show: noop, snapshot: noop, play: noop, stop: noop, showCount: noop, playDrop: () => Promise.resolve(), count: () => 0, hideHint: noop };
   }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -185,6 +185,70 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
   }
   function stop() { if (anim) cancelAnimationFrame(anim); anim = null; }
 
+  /**
+   * Plays back a drop test: the carton and items move as recorded by the physics simulation.
+   * result: from runDropTest. Calls onPhase(label) as phases change; resolves when done.
+   */
+  function playDrop(carton, placed, result, { speed = 0.6, onPhase } = {}) {
+    stop();
+    clear();
+    last = null;
+    const scene = new THREE.Group();
+    const span = Math.max(carton.l, carton.w, carton.h);
+    const grid = new THREE.GridHelper(span * 6, 24, new THREE.Color(css("--rule")), new THREE.Color(css("--rule")));
+    scene.add(grid);
+    const box = cartonGroup(carton);
+    box.children.forEach((c) => (c.position.y -= carton.h / 2)); // center the carton on its body origin
+    scene.add(box);
+    const byUid = new Map(placed.map((p) => [p.uid, p]));
+    const items = result.items.map((r) => {
+      const p = byUid.get(r.uid);
+      const m = itemMesh({ ...p, x: 0, y: 0, z: 0 }, { l: p.l, w: p.w, h: p.h });
+      m.position.set(0, 0, 0);
+      scene.add(m);
+      meshes.push(m);
+      return m;
+    });
+    world.add(scene);
+    groups.push(scene);
+    view.span = span * 1.6;
+    view.dist = span * 3.4;
+    view.target.set(0, span * 0.5, 0);
+
+    const frames = result.frames;
+    const apply = (f) => {
+      box.position.set(f.c[0], f.c[1], f.c[2]);
+      box.quaternion.set(f.c[3], f.c[4], f.c[5], f.c[6]);
+      f.it.forEach((q, k) => { items[k].position.set(q[0], q[1], q[2]); items[k].quaternion.set(q[3], q[4], q[5], q[6]); });
+      view.target.set(f.c[0], Math.max(f.c[1], span * 0.4), f.c[2]);
+      draw();
+    };
+    const markDamage = () => {
+      result.items.forEach((r, k) => {
+        if (!r.damaged) return;
+        items[k].material = items[k].material.clone();
+        items[k].material.color = new THREE.Color(css("--bad"));
+      });
+      draw();
+    };
+    return new Promise((resolve) => {
+      if (reducedMotion) { apply(frames[frames.length - 1]); markDamage(); resolve(); return; }
+      const start = performance.now();
+      let phase = -1;
+      const tick = (now) => {
+        const t = ((now - start) / 1000) * speed;
+        let i = frames.findIndex((f) => f.t >= t);
+        if (i < 0) i = frames.length - 1;
+        const f = frames[i];
+        if (f.phase !== phase) { phase = f.phase; onPhase?.(result.phases[phase].label, phase); }
+        apply(f);
+        if (i < frames.length - 1) anim = requestAnimationFrame(tick);
+        else { anim = null; markDamage(); resolve(); }
+      };
+      anim = requestAnimationFrame(tick);
+    });
+  }
+
   // Turning and zooming: drag with one pointer, pinch with two, scroll, or arrow keys.
   const pointers = new Map();
   let pinch = 0;
@@ -249,5 +313,5 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
   // Recolor if the system theme flips.
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => last && show(last, { keepView: true }));
 
-  return { show, snapshot, play, stop, showCount, count: () => meshes.length, hideHint: () => (hint.style.opacity = 0) };
+  return { show, snapshot, play, stop, showCount, playDrop, count: () => meshes.length, hideHint: () => (hint.style.opacity = 0) };
 }

@@ -59,6 +59,15 @@ tr.win td:first-child{font-weight:600}
 .tried li.chosen > span:last-child{color:var(--good);font-weight:600}
 .tried .kind{font-size:12.5px;color:var(--muted);display:block}
 .how{grid-column:1 / -1}
+.drop-card{margin-top:20px}
+.drop-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.drop-head .lede{max-width:60em}
+.drop-verdict{font-size:17px;margin:4px 0 12px}
+.drop-verdict strong{font-weight:600}
+.ok{color:var(--good);font-weight:600}
+.broke{color:var(--bad);font-weight:600}
+.table-scroll{overflow-x:auto}
+.drop-note{font-size:14px;color:var(--muted);margin:12px 0 0;max-width:70em}
 .how ol{margin:6px 0 0;padding-left:20px;max-width:72em}
 .how li{margin:6px 0}
 @media (max-width:900px){
@@ -126,12 +135,34 @@ tr.win td:first-child{font-weight:600}
       <div class="controls">
         <button class="btn-quiet" type="button" id="replay">Replay</button>
         <button class="btn-quiet" type="button" id="watch">Watch the search</button>
+        <button class="btn-quiet" type="button" id="drop">Drop test</button>
         <label class="sr" for="steps">Items shown</label>
         <input type="range" id="steps" min="0" max="0" value="0">
         <span class="step num" id="step-label"></span>
       </div>
     </section>
   </main>
+
+  <section class="card drop-card" id="drop-card" hidden aria-labelledby="drop-h">
+    <div class="drop-head">
+      <div>
+        <h2 id="drop-h">Drop test</h2>
+        <p class="lede">The packed carton is dropped flat from 30 in, on an edge from 24 in, on a corner from 18 in, then rides a vibrating truck bed. An item breaks when its peak shock, in G, beats its fragility rating.</p>
+      </div>
+      <div class="seg" role="group" aria-label="Which drop test to watch" id="drop-mode">
+        <button type="button" data-fill="0" aria-pressed="true">No void fill</button>
+        <button type="button" data-fill="1" aria-pressed="false">With air pillows</button>
+      </div>
+    </div>
+    <p class="drop-verdict" id="drop-verdict" aria-live="polite"></p>
+    <div class="table-scroll">
+      <table class="num">
+        <thead><tr><th>Item</th><th class="r">Survives up to</th><th class="r">Peak, no fill</th><th class="r">Peak, air pillows</th></tr></thead>
+        <tbody id="drop-table"></tbody>
+      </table>
+    </div>
+    <p class="drop-note" id="drop-note"></p>
+  </section>
 
   <section class="below">
     <div class="card">
@@ -155,6 +186,7 @@ tr.win td:first-child{font-weight:600}
         <li><strong>Place each item in the lowest open corner.</strong> Each placed item opens new corners to its right, behind it and on top of it. An item goes in the lowest, then rear-most, then left-most corner where it fits, trying up to six orientations (two for this-side-up items).</li>
         <li><strong>Obey the packing rules.</strong> At least 75% of an item's base must rest on something, nothing goes on a fragile item, and nothing rests on an item under half its weight.</li>
         <li><strong>Search.</strong> Search tries five sorting rules first. If none fits a carton, it searches over hundreds of item orders with simulated annealing: swap or move items in the sequence, keep changes that pack more, and sometimes accept a worse order to escape dead ends.</li>
+        <li><strong>Drop test.</strong> A physics simulation (cannon-es) drops and shakes the packed carton. Each item's peak shock uses the standard cushioned-impact model, G = Δv·ω/g: its change in speed in each impact times the stiffness of what cushions it. Air pillows soften impacts and slow loose items, but they need room: they reach full effect only with 40% empty space.</li>
         <li><strong>Split if it must.</strong> An order that no single carton can hold is split: fill the largest carton, shrink it to the smallest that still fits, and repeat.</li>
       </ol>
     </div>
