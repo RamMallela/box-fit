@@ -1,6 +1,6 @@
 // Runs the drop test off the main thread. The physics engine loads from a CDN on first use.
 import * as CANNON from "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js";
-import { runDropTest } from "./droptest.js?v=2.2.0";
+import { runDropTest } from "./droptest.js?v=3.0.0";
 
 self.onmessage = ({ data }) => {
   const { id, carton, placed } = data;

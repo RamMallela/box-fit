@@ -8,9 +8,19 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 3 29 9.5v13L16 29 3 22.5v-13z' fill='%23C9955A'/><path d='M3 9.5 16 16l13-6.5M16 16v13' stroke='%237A4E22' stroke-width='1.6' fill='none'/><path d='M9.5 6.2 22.6 12.8v4' stroke='%23F2C230' stroke-width='2.6' fill='none'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2.2.0">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=3.0.0">
 <style>
+.headline{padding:26px 0 26px;max-width:62em}
+.headline h1{margin:0;font-size:clamp(28px,3.4vw,44px);line-height:1.06;font-weight:500;font-stretch:118%;letter-spacing:-.015em;max-width:20em}
+.headline p{margin:14px 0 0;font-size:16.5px;color:var(--ink-2);max-width:46em}
+body{background:radial-gradient(90% 60% at 70% 0%,#1d2127 0%,var(--bg) 70%) no-repeat,var(--bg)}
+.controls-bar .seg button[aria-pressed=true]{background:rgba(255,255,255,.14);color:var(--ink)}
+.kpi{padding:0!important}
+.hero{font-weight:300!important;font-stretch:125%!important}
+#viewer{border-radius:10px;background:radial-gradient(120% 90% at 55% 30%,#262b32 0%,#171a1f 50%,#0e1013 100%)!important;border:1px solid var(--line)}
+.progress{background:rgba(255,255,255,.08)!important}
+
 .controls-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px 18px}
 .controls-bar .label{font-size:14px;color:var(--muted);margin-right:6px}
 .status{font-size:14px;color:var(--muted);margin-left:auto}
@@ -27,8 +37,8 @@ details.prices summary{cursor:pointer;font-size:15px;font-weight:600}
 .span2{grid-column:1 / -1}
 .chart{position:relative}
 .chart svg{display:block;width:100%;overflow:visible}
-.chart text{font-family:var(--sans);fill:#4C545C;font-size:12.5px}
-.chart .label-strong{fill:#000;font-weight:700}
+.chart text{font-family:var(--sans);fill:var(--muted);font-size:12.5px}
+.chart .label-strong{fill:var(--ink);font-weight:700}
 .chart-tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--surface);font-size:13px;padding:6px 9px;border-radius:6px;white-space:nowrap;opacity:0;transform:translate(-50%,calc(-100% - 10px));transition:opacity .1s;z-index:2}
 .offchart{font-size:13.5px;color:var(--muted);margin:8px 0 0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:var(--muted);margin:0 0 8px}
@@ -40,23 +50,23 @@ details.table-view{margin-top:10px}
 details.table-view summary{cursor:pointer;font-size:14px;color:var(--muted)}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--rule);vertical-align:middle}
-th{font-weight:700;font-size:13.5px;color:#4C545C}
-thead th{border-bottom:var(--label-rule)}
+th{font-weight:700;font-size:13.5px;color:var(--muted)}
+thead th{border-bottom:1px solid var(--line)}
 td.r,th.r{text-align:right}
 #sizes td:first-child{white-space:nowrap}
 
 .kpi{padding:0;align-self:start}
 .kpi h2{padding:14px 18px 0;font-size:18px}
 .kpi .k-row{display:flex;align-items:center;gap:12px;margin:8px 0 12px;padding:0 18px}
-.kpi input[type=range]{flex:1;accent-color:#000}
+.kpi input[type=range]{flex:1;accent-color:var(--accent)}
 .kpi .k-val{font-size:15px;font-weight:700;min-width:5.5em;text-align:right;font-stretch:87.5%}
-.hero-wrap{border-top:var(--label-rule);padding:12px 18px 14px}
+.hero-wrap{border-top:1px solid var(--line);padding:12px 18px 14px}
 .hero{font-size:52px;font-weight:800;font-stretch:125%;letter-spacing:-.035em;line-height:1;margin:0}
-.hero-sub{color:#4C545C;margin:6px 0 0;font-size:14px;font-weight:600}
-.facts{list-style:none;margin:0;padding:0;border-top:var(--label-rule)}
-.facts li{display:flex;justify-content:space-between;gap:12px;padding:9px 18px;border-bottom:1px solid #D3D7DB;font-size:14.5px}
+.hero-sub{color:var(--muted);margin:6px 0 0;font-size:14px;font-weight:600}
+.facts{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.facts li{display:flex;justify-content:space-between;gap:12px;padding:9px 18px;border-bottom:1px solid var(--line);font-size:14.5px}
 .facts li:last-child{border-bottom:0}
-.facts li span:first-child{color:#4C545C}
+.facts li span:first-child{color:var(--muted)}
 .facts .good{color:var(--good);font-weight:700}
 .facts .bad{color:var(--bad);font-weight:700}
 .share{display:flex;align-items:center;gap:8px}
@@ -64,8 +74,8 @@ td.r,th.r{text-align:right}
 .share .track i{display:block;height:100%;background:var(--chart);border-radius:4px}
 .share span{min-width:3.2em;text-align:right}
 .see{font-size:14px;padding:5px 10px;white-space:nowrap}
-tr.active td{background:#FFF4CC}
-#viewer{height:360px;background:var(--bg-deep);border:var(--label-rule);margin-top:10px}
+tr.active td{background:rgba(233,162,59,.12)}
+#viewer{height:360px;background:transparent;border:1px solid var(--line);margin-top:10px}
 .example-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .example-items{font-size:14px;color:var(--muted);margin:6px 0 0;min-height:2.9em}
 
@@ -83,7 +93,7 @@ tr.active td{background:#FFF4CC}
 <div class="wrap">
   <header class="bar">
     <a class="wordmark" href="./" aria-label="Box Fit home">
-      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 29 9.5v13L16 29 3 22.5v-13z" fill="#C9955A"/><path d="M3 9.5 16 16l13-6.5M16 16v13" stroke="#7A4E22" stroke-width="1.6" fill="none"/><path d="M9.5 6.2 22.6 12.8v4" stroke="#F2C230" stroke-width="2.6" fill="none"/></svg>
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 29 9.5v13L16 29 3 22.5v-13z" fill="#B98A57"/><path d="M3 9.5 16 16l13-6.5M16 16v13" stroke="#5E3F1E" stroke-width="1.4" fill="none"/><path d="M9.5 6.2 22.6 12.8v4" stroke="#E9A23B" stroke-width="2.2" fill="none"/></svg>
       Box Fit
     </a>
     <nav class="tabs" aria-label="Pages">
@@ -134,7 +144,7 @@ tr.active td{background:#FFF4CC}
       <details class="table-view"><summary>Show as a table</summary><table class="num"><thead><tr><th>Sizes</th><th class="r">Cost per order</th><th class="r">Above floor</th><th>Sizes chosen</th></tr></thead><tbody id="curve-table"></tbody></table></details>
     </section>
 
-    <section class="paper kpi" aria-labelledby="kpi-h">
+    <section class="sheet kpi" aria-labelledby="kpi-h">
       <h2 id="kpi-h">Stock this many sizes</h2>
       <div class="k-row">
         <label class="sr" for="k">Number of carton sizes</label>
@@ -189,6 +199,6 @@ tr.active td{background:#FFF4CC}
   <footer>Built by <a href="https://github.com/RamMallela">Ram Mallela</a>. The calculations run in your browser, in a background worker.</footer>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script type="module" src="lab-app.js?v=2.2.0"></script>
+<script type="module" src="lab-app.js?v=3.0.0"></script>
 </body>
 </html>

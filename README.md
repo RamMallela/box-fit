@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/RamMallela/box-fit/actions/workflows/test.yml/badge.svg)](https://github.com/RamMallela/box-fit/actions/workflows/test.yml)
 
-<a href="https://rammallela.github.io/box-fit/"><img src="assets/hero.jpg" alt="Box Fit: a yoga gift order packed in 3D into a 12 by 10 by 8 carton on a warehouse floor, with a packing slip on the left and a shipping label on the right showing 7 lb billed, 65% filled, and 35% empty space within the EU limit" width="100%"></a>
+<a href="https://rammallela.github.io/box-fit/"><img src="assets/hero.jpg" alt="Box Fit: a yoga gift order rendered as printed retail boxes inside an open corrugated carton on a dark warehouse floor, with the order on the left and a spec panel on the right: 12 by 10 by 8 carton, 7 lb billed, 65% filled, 35% empty space, within the EU limit" width="100%"></a>
 
 Packaging decisions sit where three real pressures meet: carriers bill by size, not just weight; regulators are capping empty space (the EU's packaging regulation limits e-commerce parcels to [50% empty space from 2030](https://eur-lex.europa.eu/EN/legal-content/summary/packaging-and-packaging-waste-from-2026.html)); and anything packed too loosely breaks in transit. Box Fit works on all three, in the browser:
 
