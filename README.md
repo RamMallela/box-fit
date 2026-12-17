@@ -1,0 +1,118 @@
+# Box Fit
+
+[![Tests](https://github.com/RamMallela/box-fit/actions/workflows/test.yml/badge.svg)](https://github.com/RamMallela/box-fit/actions/workflows/test.yml)
+
+Two warehouse packing problems, solved in the browser:
+
+- **[Pack an order](https://rammallela.github.io/box-fit/):** find the smallest carton for one order, in 3D, and watch the search that finds it.
+- **[Carton lab](https://rammallela.github.io/box-fit/lab.html):** decide which carton sizes a warehouse should stock, by packing 10,000 orders against 30 sizes and choosing the cheapest set.
+
+No install, no sign-up, no server: everything runs in your browser.
+
+## Pack an order
+
+<img src="assets/demo-pack.gif" alt="Watching the search: six smaller cartons are ruled out, a sorting rule packs 81% of a yoga gift order into a 12 by 10 by 8 carton, then search finds an arrangement that fits everything" width="640">
+
+Carriers bill the larger of an order's actual weight and its carton's **dimensional weight** (length × width × height ÷ 139), so a carton that's too big pays to ship air. The yoga gift order above is 4.6 lb of goods:
+
+| Strategy | Carton | Billed as |
+|---|---|---|
+| Search | 12 × 10 × 8 | 7 lb |
+| Pick order (as items come off the cart) | 12 × 12 × 12 | 13 lb |
+| Largest first | 18 × 14 × 10 | 19 lb |
+
+Largest first places the fragile framed print where nothing can stack on it and runs out of room. Search finds an order that leaves the print for last.
+
+**What it handles:** rotations, this-side-up items (spin, never tip), fragile items (nothing on top), crush protection (nothing rests on an item under half its weight), 75% base support, a 50 lb carton limit, and orders that need splitting across cartons. Each result shows the center of gravity and whether the carton is **provably** the smallest possible.
+
+## Carton lab
+
+<img src="assets/demo-lab.gif" alt="Moving the number of stocked sizes from 8 down to 3 and up to 12: cost per order falls from $18.78 to $14.05" width="760">
+
+Stocking more carton sizes costs shelf space and slows packers down; stocking too few means shipping air. Packing 10,000 generated orders against 30 stock sizes, with postage, cardboard and void fill priced in:
+
+| Sizes stocked | Cost per order | vs. 14 standard sizes |
+|---|---|---|
+| Best 4 | $16.88 | +15.1% |
+| Best 6 | $15.49 | +5.6% |
+| **Best 8** | **$14.67** | **same cost with 6 fewer sizes** |
+| Best 10 | $14.27 | −2.7% |
+| Best 12 | $14.05 | −4.2% |
+| All 30 (floor) | $13.63 | −7.1% |
+
+Eight well-chosen sizes do the job of the usual fourteen, and twelve save 4.2%: $0.62 an order, or about $62,000 per 100,000 orders at these prices. The cheapest set doesn't have the fullest cartons: carriers round billed weight up to whole pounds, so filling a carton isn't the same as minimizing what it costs to ship.
+
+You can change the number of orders, generate a new order history, or change the prices and watch the answer move.
+
+## How it works
+
+**Packing.** Each item goes into the lowest, rear-most, left-most open corner where it fits and obeys the rules (a simplified version of [extreme points](https://doi.org/10.1287/ijoc.1070.0250), Crainic, Perboli and Tadei, 2008). Strategies differ in the order items are placed:
+
+1. **Rule out what can't work.** Cartons with too little volume, too short for any item, or an order over 50 lb are skipped. The smallest survivor is the **floor**: when Search's carton is the floor, no smaller carton can work.
+2. **Try five sorting rules**: biggest volume, heaviest, widest base, longest side, as listed.
+3. **Search.** If none fits, run simulated annealing over the item order: swap or move items, keep changes that pack more volume, and sometimes accept a worse order to escape dead ends. Every improvement is recorded so you can watch it.
+4. **Split** an order no single carton holds: fill the largest carton, shrink it to the smallest that still fits, repeat.
+
+**Choosing sizes.** Picking k sizes so each order ships in its cheapest stocked carton is the **p-median problem**, the same structure as facility location. The lab builds a fit and cost matrix for every order and size in a web worker (a size that dominates one that fits is known to fit without repacking), then solves it with greedy construction plus swap improvement ([Teitz and Bart, 1968](https://doi.org/10.1287/opre.16.5.955)).
+
+## Results
+
+`npm run benchmark` reproduces every number here.
+
+| | |
+|---|---|
+| Search vs. largest first, 1,000 generated orders | smaller carton in 6.6% of orders, 5% less carton volume on average |
+| Search vs. pick order | 15% less carton volume on average |
+| Search's carton provably the smallest possible | 81.4% of orders |
+| Greedy plus swap vs. brute force (every set of 2 and 3 sizes) | identical in every test case |
+| 10,000 orders × 30 sizes, packed and optimized for k = 1 to 12 | about 2.3 s |
+
+## Tests
+
+`npm test` runs 29 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
+
+- every packing of 400 generated orders, with all three strategies, obeys every rule: no overlaps, nothing outside the carton, no item resized or tipped, 75% support, nothing on fragile items, no crushing, 50 lb limit
+- Search never needs a bigger carton than either simple strategy
+- everything below the floor fails a necessary check, so "provably smallest" is true
+- split orders keep every item and respect the weight limit
+- the assortment optimizer matches brute force; more sizes never cost more; nothing beats the floor
+- order generation is repeatable from its seed
+
+## Run it locally
+
+You need [Node.js](https://nodejs.org) 22 or newer for the tests. The site is plain HTML and JavaScript with three.js for 3D.
+
+```bash
+npm test                 # 29 tests
+npm run benchmark        # reproduce the numbers above
+cd docs && python -m http.server 8000   # then open http://localhost:8000
+```
+
+## Limitations
+
+- **Made-up data.** Products, orders and prices are invented for illustration. Postage is a simple per-pound rate, not any carrier's rate card or zones.
+- **Rectangular items only**, aligned with the carton walls; soft goods don't compress.
+- **A heuristic, not a proof**, except where it says so: packing is NP-hard. When Search's carton is above the floor, a smaller one might still work.
+- **The lab tests fits with the five sorting rules, not the full search**, to stay fast, so a few orders land in a slightly larger carton than the pack page would choose.
+
+## Roadmap
+
+- [ ] **Drop test:** a physics simulation that shakes the packed carton, scoring packings on whether they survive a delivery truck
+- [ ] **Beat the algorithm:** drag and rotate items into the carton yourself, then compare with Search
+- [ ] **Trailer loading:** pallets in a truck, loaded by delivery stop under axle weight limits
+- [ ] Upload your own order history (CSV) to the lab
+
+## Layout
+
+```
+docs/packer.js       packing engine: rules, strategies, search, split (no dependencies)
+docs/lab.js          order generator, cost model, p-median optimizer
+docs/lab-worker.js   runs the lab off the main thread
+docs/viewer.js       3D carton viewer (three.js)
+docs/app.js          Pack an order page
+docs/lab-app.js      Carton lab page and its charts
+tests/               node:test suites
+scripts/benchmark.js reproduces the README's numbers
+```
+
+Built by [Ram Mallela](https://github.com/RamMallela). MIT licensed.

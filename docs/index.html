@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Box Fit: pack an order</title>
+<meta name="description" content="Pack an order in 3D into the smallest carton that fits, watch the search work, and compare packing strategies by billed weight.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.app{display:grid;grid-template-columns:minmax(320px,380px) 1fr;gap:20px;align-items:start}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px;padding:0;list-style:none}
+.presets button{background:transparent;border:1px solid var(--rule);border-radius:999px;padding:5px 12px;font-size:14px}
+.presets button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.items{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.item{display:grid;grid-template-columns:12px 1fr auto;gap:4px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--rule)}
+.swatch{width:12px;height:12px;border-radius:3px;align-self:start;margin-top:5px}
+.item .name{font-weight:600;font-size:15px}
+.item .dims{grid-column:2;font-size:13.5px;color:var(--muted)}
+.qty{grid-row:1 / span 2;grid-column:3;display:flex;align-items:center;gap:2px}
+.qty button{width:32px;height:32px;border-radius:8px;border:1px solid var(--rule);background:var(--surface);line-height:1;font-size:18px}
+.qty output{min-width:24px;text-align:center;font-weight:600}
+.empty-list{color:var(--muted);padding:14px 0;border-bottom:1px solid var(--rule)}
+details.add{margin-top:14px}
+details.add summary{cursor:pointer;font-weight:600;font-size:15px;padding:4px 0}
+.form{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.form label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+.form .wide{grid-column:1 / -1}
+.form input[type=text],.form input[type=number]{width:100%;background:var(--sunken);border:1px solid var(--rule);border-radius:8px;padding:8px 9px;color:var(--ink);font-size:15px}
+.form .check{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px}
+.form .check input{width:18px;height:18px;accent-color:var(--kraft)}
+.form .error{grid-column:1 / -1;color:var(--bad);font-size:14px;margin:0}
+
+.stage{overflow:hidden;display:flex;flex-direction:column}
+.stage-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:16px 18px 0;flex-wrap:wrap}
+.result-title{margin:0;font-size:26px;letter-spacing:-.02em;font-weight:700}
+.result-sub{margin:2px 0 0;color:var(--muted)}
+.result-sub strong{color:var(--ink);font-weight:600}
+.proof{margin:6px 0 0;font-size:14px;color:var(--muted)}
+.proof.best{color:var(--good);font-weight:600}
+#viewer{height:min(60vh,540px);min-height:340px}
+.controls{display:flex;align-items:center;gap:12px;padding:12px 18px 16px;border-top:1px solid var(--rule);flex-wrap:wrap}
+.controls input[type=range]{flex:1;min-width:120px;accent-color:var(--kraft)}
+.controls .step{font-size:14px;color:var(--muted);min-width:4.5em;text-align:right;white-space:nowrap}
+
+.below{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:20px 0 32px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;font-size:13.5px;color:var(--muted)}
+td.r,th.r{text-align:right}
+tr.win td:first-child{font-weight:600}
+.verdict{margin:14px 0 0;font-size:15px}
+.tried{list-style:none;margin:0;padding:0;font-size:15px;max-height:420px;overflow:auto}
+.tried li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--rule)}
+.tried li > span:last-child{color:var(--muted);text-align:right}
+.tried li.chosen > span:last-child{color:var(--good);font-weight:600}
+.tried .kind{font-size:12.5px;color:var(--muted);display:block}
+.how{grid-column:1 / -1}
+.how ol{margin:6px 0 0;padding-left:20px;max-width:72em}
+.how li{margin:6px 0}
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .stage{order:-1}
+  .below{grid-template-columns:1fr}
+  #viewer{height:64vw;min-height:300px}
+}
+@media (max-width:480px){ .form{grid-template-columns:repeat(2,1fr)} .result-title{font-size:22px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./">Box Fit</a>
+    <nav class="tabs" aria-label="Pages">
+      <a href="./" aria-current="page">Pack an order</a>
+      <a href="lab.html">Carton lab</a>
+    </nav>
+    <a class="source" href="https://github.com/RamMallela/box-fit">Source on GitHub</a>
+  </header>
+  <div class="intro">
+    <h1>Pack an order into the smallest carton</h1>
+    <p>Pick an order or build your own. Box Fit searches for the smallest carton that holds everything without stacking on fragile items or crushing light ones, then shows how much each packing strategy would be billed.</p>
+  </div>
+
+  <main class="app">
+    <section class="panel" aria-labelledby="order-h">
+      <h2 id="order-h">Order</h2>
+      <ul class="presets" id="presets" aria-label="Sample orders"></ul>
+      <ul class="items" id="items" aria-label="Items in this order"></ul>
+      <details class="add">
+        <summary>Add an item</summary>
+        <form class="form" id="form" novalidate>
+          <label class="wide">Name<input type="text" name="name" placeholder="Candle (boxed)" maxlength="40"></label>
+          <label>Length, in<input type="number" name="l" min="0.1" step="0.25" inputmode="decimal"></label>
+          <label>Width, in<input type="number" name="w" min="0.1" step="0.25" inputmode="decimal"></label>
+          <label>Height, in<input type="number" name="h" min="0.1" step="0.25" inputmode="decimal"></label>
+          <label>Weight, lb<input type="number" name="weight" min="0" step="0.1" inputmode="decimal"></label>
+          <label class="check wide"><input type="checkbox" name="upright"> This side up (can spin, can't tip over)</label>
+          <label class="check wide"><input type="checkbox" name="fragile"> Fragile (nothing stacked on it)</label>
+          <p class="error" id="form-error" role="alert"></p>
+          <div class="wide"><button class="btn" type="submit">Add item</button></div>
+        </form>
+      </details>
+    </section>
+
+    <section class="stage" aria-labelledby="result-title">
+      <div class="stage-head">
+        <div>
+          <p class="result-title" id="result-title">Packing…</p>
+          <p class="result-sub num" id="result-sub"></p>
+          <p class="proof" id="proof"></p>
+        </div>
+        <div class="seg" role="group" aria-label="Packing strategy" id="strategy">
+          <button type="button" data-s="search" aria-pressed="true">Search</button>
+          <button type="button" data-s="largest" aria-pressed="false">Largest first</button>
+          <button type="button" data-s="listed" aria-pressed="false">Pick order</button>
+        </div>
+      </div>
+      <div class="canvas-wrap" id="viewer" aria-label="3D view of the packed carton. Drag to turn it, scroll or pinch to zoom, or use the arrow keys.">
+        <div class="caption" id="caption" aria-live="polite"></div>
+        <div class="notice" id="notice"><p id="notice-text"></p></div>
+      </div>
+      <div class="controls">
+        <button class="btn-quiet" type="button" id="replay">Replay</button>
+        <button class="btn-quiet" type="button" id="watch">Watch the search</button>
+        <label class="sr" for="steps">Items shown</label>
+        <input type="range" id="steps" min="0" max="0" value="0">
+        <span class="step num" id="step-label"></span>
+      </div>
+    </section>
+  </main>
+
+  <section class="below">
+    <div class="card">
+      <h2>Strategies compared</h2>
+      <p class="lede">The same order, packed three ways. Carriers bill the larger of the actual weight and the carton's dimensional weight (length × width × height ÷ 139).</p>
+      <table class="num">
+        <thead><tr><th>Strategy</th><th>Carton</th><th class="r">Full</th><th class="r">Billed as</th></tr></thead>
+        <tbody id="compare"></tbody>
+      </table>
+      <p class="verdict" id="verdict"></p>
+    </div>
+    <div class="card">
+      <h2>Cartons tried</h2>
+      <p class="lede">Smallest first. "Can't work" is proven by size, volume or weight; "Didn't fit" means the strategy found no arrangement.</p>
+      <ul class="tried num" id="tried"></ul>
+    </div>
+    <div class="card how">
+      <h2>How it packs</h2>
+      <ol>
+        <li><strong>Rule out what can't work.</strong> A carton with less room than the items, one too short for any item, or an order over 50 lb is skipped without packing. The smallest carton that survives is the floor: nothing smaller can work.</li>
+        <li><strong>Place each item in the lowest open corner.</strong> Each placed item opens new corners to its right, behind it and on top of it. An item goes in the lowest, then rear-most, then left-most corner where it fits, trying up to six orientations (two for this-side-up items).</li>
+        <li><strong>Obey the packing rules.</strong> At least 75% of an item's base must rest on something, nothing goes on a fragile item, and nothing rests on an item under half its weight.</li>
+        <li><strong>Search.</strong> Search tries five sorting rules first. If none fits a carton, it searches over hundreds of item orders with simulated annealing: swap or move items in the sequence, keep changes that pack more, and sometimes accept a worse order to escape dead ends.</li>
+        <li><strong>Split if it must.</strong> An order that no single carton can hold is split: fill the largest carton, shrink it to the smallest that still fits, and repeat.</li>
+      </ol>
+    </div>
+  </section>
+  <footer>Built by <a href="https://github.com/RamMallela">Ram Mallela</a>. Sizes in inches and pounds. Dimensional weight uses the 139 divisor UPS and FedEx apply to daily rates.</footer>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

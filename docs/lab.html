@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Box Fit: carton lab</title>
+<meta name="description" content="Which carton sizes should a warehouse stock? Box Fit packs thousands of generated orders against 30 stock sizes and picks the set that ships them cheapest.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.controls-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px 18px}
+.controls-bar .label{font-size:14px;color:var(--muted);margin-right:6px}
+.status{font-size:14px;color:var(--muted);margin-left:auto}
+.progress{height:4px;background:var(--sunken);border-radius:2px;overflow:hidden;margin:10px 0 0;visibility:hidden}
+.progress i{display:block;height:100%;width:0;background:var(--kraft);transition:width .15s}
+details.prices{flex-basis:100%}
+details.prices summary{cursor:pointer;font-size:15px;font-weight:600}
+.price-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:10px;align-items:end;margin-top:10px}
+.price-grid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+.price-grid input{width:100%;background:var(--sunken);border:1px solid var(--rule);border-radius:8px;padding:7px 9px;color:var(--ink);font-size:15px}
+.price-note{font-size:13px;color:var(--muted);margin:8px 0 0}
+
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;margin-top:20px}
+.span2{grid-column:1 / -1}
+.chart{position:relative}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart text{font-family:var(--sans);fill:var(--muted);font-size:12.5px}
+.chart .label-strong{fill:var(--ink);font-weight:600}
+.chart-tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--surface);font-size:13px;padding:6px 9px;border-radius:6px;white-space:nowrap;opacity:0;transform:translate(-50%,calc(-100% - 10px));transition:opacity .1s;z-index:2}
+.offchart{font-size:13.5px;color:var(--muted);margin:8px 0 0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:var(--muted);margin:0 0 8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:18px;height:0;border-top:2px solid}
+.legend i.dash{border-top-style:dashed}
+.legend i.box{width:10px;height:10px;border:0;border-radius:2px}
+details.table-view{margin-top:10px}
+details.table-view summary{cursor:pointer;font-size:14px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--rule);vertical-align:middle}
+th{font-weight:600;font-size:13.5px;color:var(--muted)}
+td.r,th.r{text-align:right}
+#sizes td:first-child{white-space:nowrap}
+
+.kpi .k-row{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+.kpi input[type=range]{flex:1;accent-color:var(--kraft)}
+.kpi .k-val{font-size:15px;font-weight:600;min-width:5.5em;text-align:right}
+.hero{font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1;margin:0}
+.hero-sub{color:var(--muted);margin:4px 0 16px}
+.facts{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.facts li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.facts li span:first-child{color:var(--muted)}
+.facts .good{color:var(--good);font-weight:600}
+.facts .bad{color:var(--bad);font-weight:600}
+
+.share{display:flex;align-items:center;gap:8px}
+.share .track{flex:1;height:8px;background:var(--sunken);border-radius:4px;overflow:hidden;min-width:50px}
+.share .track i{display:block;height:100%;background:var(--chart);border-radius:4px}
+.share span{min-width:3.2em;text-align:right}
+.see{font-size:14px;padding:5px 10px;white-space:nowrap}
+tr.active td{background:color-mix(in srgb,var(--chart) 10%,transparent)}
+#viewer{height:340px}
+.example-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.example-items{font-size:14px;color:var(--muted);margin:6px 0 0;min-height:2.9em}
+
+.method ol{margin:6px 0 0;padding-left:20px;max-width:72em}
+.method li{margin:7px 0}
+.method .honest{margin:14px 0 0;font-size:14.5px;color:var(--muted);max-width:72em}
+@media (max-width:960px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .price-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .status{margin-left:0;flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./">Box Fit</a>
+    <nav class="tabs" aria-label="Pages">
+      <a href="./">Pack an order</a>
+      <a href="lab.html" aria-current="page">Carton lab</a>
+    </nav>
+    <a class="source" href="https://github.com/RamMallela/box-fit">Source on GitHub</a>
+  </header>
+  <div class="intro">
+    <h1>Which carton sizes should a warehouse stock?</h1>
+    <p>Every size a warehouse stocks costs shelf space and slows packers down, but too few sizes means shipping air. The lab generates a history of orders, tests every order against 30 stock carton sizes, and picks the set of sizes that ships them all for the least postage, cardboard and void fill.</p>
+  </div>
+
+  <section class="card controls-bar" aria-label="Lab settings">
+    <span><span class="label" id="n-label">Orders</span>
+      <span class="seg" role="group" aria-labelledby="n-label" id="n-seg">
+        <button type="button" data-n="2000" aria-pressed="false">2,000</button>
+        <button type="button" data-n="10000" aria-pressed="true">10,000</button>
+        <button type="button" data-n="20000" aria-pressed="false">20,000</button>
+      </span></span>
+    <button class="btn-quiet" type="button" id="reseed">New order history</button>
+    <span class="status num" id="status" aria-live="polite">Packing orders…</span>
+    <details class="prices">
+      <summary>Prices</summary>
+      <form class="price-grid" id="prices">
+        <label>Postage, first lb ($)<input type="number" name="postageBase" step="0.05" min="0"></label>
+        <label>Each extra lb ($)<input type="number" name="postagePerLb" step="0.05" min="0"></label>
+        <label>Cardboard, per 100 sq in ($)<input type="number" name="board100" step="0.01" min="0"></label>
+        <label>Void fill, per 100 cu in ($)<input type="number" name="fill100" step="0.01" min="0"></label>
+        <button class="btn" type="submit">Recalculate</button>
+      </form>
+      <p class="price-note">Made-up prices for illustration, not any carrier's rate card. Changing them reprices every order without repacking.</p>
+    </details>
+    <div class="progress span2" id="progress" style="flex-basis:100%"><i></i></div>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="curve-h">
+      <h2 id="curve-h">Cost per order by number of sizes stocked</h2>
+      <p class="lede">Each point is the best set of that many sizes. Click a point to inspect it.</p>
+      <div class="legend" aria-hidden="true">
+        <span><i style="border-color:var(--chart)"></i>Best set of k sizes</span>
+        <span><i class="dash" style="border-color:var(--muted)"></i>Standard 14 sizes <span class="num" id="leg-std"></span></span>
+        <span><i class="dash" style="border-color:var(--good)"></i>All 30 sizes (floor) <span class="num" id="leg-floor"></span></span>
+      </div>
+      <div class="chart" id="curve"><div class="chart-tip"></div></div>
+      <p class="offchart num" id="offchart"></p>
+      <details class="table-view"><summary>Show as a table</summary><table class="num"><thead><tr><th>Sizes</th><th class="r">Cost per order</th><th class="r">Above floor</th><th>Sizes chosen</th></tr></thead><tbody id="curve-table"></tbody></table></details>
+    </section>
+
+    <section class="card kpi" aria-labelledby="kpi-h">
+      <h2 id="kpi-h">Stock this many sizes</h2>
+      <div class="k-row">
+        <label class="sr" for="k">Number of carton sizes</label>
+        <input type="range" id="k" min="1" max="12" value="8">
+        <span class="k-val num" id="k-val">8 sizes</span>
+      </div>
+      <p class="hero num" id="hero">–</p>
+      <p class="hero-sub">average cost per order</p>
+      <ul class="facts num" id="facts"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="sizes-h">
+      <h2 id="sizes-h">The sizes to stock</h2>
+      <p class="lede">Each order ships in the cheapest stocked carton it fits.</p>
+      <table class="num">
+        <thead><tr><th>Carton (in)</th><th>Share of orders</th><th class="r">Avg fill</th><th></th></tr></thead>
+        <tbody id="sizes"></tbody>
+      </table>
+    </section>
+
+    <section class="card" aria-labelledby="example-h">
+      <div class="example-head">
+        <div><h2 id="example-h">An order in its carton</h2><p class="example-items" id="example-items"></p></div>
+        <button class="btn-quiet see" type="button" id="next-example">Next example</button>
+      </div>
+      <div class="canvas-wrap" id="viewer" aria-label="3D view of an example order packed in its carton"></div>
+    </section>
+
+    <section class="card span2" aria-labelledby="fill-h">
+      <h2 id="fill-h">How full the cartons are</h2>
+      <p class="lede" id="fill-lede">Share of orders by how much of their carton they fill. Empty space is air you pay to ship.</p>
+      <div class="legend" aria-hidden="true">
+        <span><i class="box" style="background:var(--chart)"></i><span id="fill-legend-k">Best 8 sizes</span></span>
+        <span><i class="box" style="background:var(--chart-2)"></i>Standard 14 sizes</span>
+      </div>
+      <div class="chart" id="fill"><div class="chart-tip"></div></div>
+      <details class="table-view"><summary>Show as a table</summary><table class="num"><thead><tr><th>Fill</th><th class="r" id="fill-th-k">Best k</th><th class="r">Standard 14</th></tr></thead><tbody id="fill-table"></tbody></table></details>
+    </section>
+
+    <section class="card span2 method" aria-labelledby="method-h">
+      <h2 id="method-h">How the lab works</h2>
+      <ol>
+        <li><strong>Generate orders.</strong> <span id="sku-count">43</span> products, from paperbacks to board games, with long-tail popularity: a few products appear in most orders. Most orders have one or two items; related items often ship together.</li>
+        <li><strong>Test every order against every size.</strong> 30 stock sizes, packed with the same engine as the other page: rotations, this-side-up, fragile and crush rules, a 50 lb limit. A size that dominates one that fits (at least as long, wide and tall) is known to fit without packing again.</li>
+        <li><strong>Price every fit.</strong> Postage on billable weight (the larger of actual weight and L × W × H ÷ 139), cardboard by the carton's surface area, and void fill for the empty space.</li>
+        <li><strong>Choose the sizes.</strong> Picking k sizes so each order ships in its cheapest stocked carton is the p-median problem, the same structure as facility location. Greedy construction adds the size that saves the most, k times; then swap improvement replaces any stocked size with any other while that lowers the total.</li>
+        <li><strong>Check against a floor.</strong> Stocking all 30 sizes is the cheapest anyone could do with these candidates, so it bounds every set of k. In the test suite, greedy plus swap matched brute force over every possible set for 2 and 3 sizes.</li>
+      </ol>
+      <p class="honest">Products, orders and prices are made up for illustration. To stay fast, the lab tests fits with the five sorting rules but not the full search, so a few orders may land in a slightly larger carton than the pack page would choose.</p>
+    </section>
+  </div>
+  <footer>Built by <a href="https://github.com/RamMallela">Ram Mallela</a>. The calculations run in your browser, in a background worker.</footer>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module" src="lab-app.js"></script>
+</body>
+</html>
