@@ -33,7 +33,8 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     notice.innerHTML = "<p>The 3D view couldn't load. Check your connection and refresh; every number on the page still works.</p>";
     host.append(notice);
     const noop = () => {};
-    return { show: noop, snapshot: noop, play: noop, stop: noop, showCount: noop, playDrop: () => Promise.resolve(), count: () => 0, hideHint: noop };
+    const liveNoop = { queue: noop, place: () => Promise.resolve(), divert: () => Promise.resolve(), ghost: noop, draw: noop, cartonAt: noop };
+    return { show: noop, snapshot: noop, play: noop, stop: noop, showCount: noop, playDrop: () => Promise.resolve(), live: () => liveNoop, count: () => 0, hideHint: noop, stopIdle: noop };
   }
 
   /* ---------- Renderer, camera, light ---------- */
@@ -786,6 +787,229 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     });
   }
 
+  /* ---------- Live robot cell ---------- */
+
+  // Machine materials: painted steel, brushed aluminium, black rubber belt, safety yellow.
+  const steel = new THREE.MeshStandardMaterial({ color: 0x3b4148, roughness: 0.55, metalness: 0.6 });
+  const alu = new THREE.MeshStandardMaterial({ color: 0xb9c0c7, roughness: 0.35, metalness: 0.85 });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.9 });
+  const safety = new THREE.MeshStandardMaterial({ color: 0xe0b334, roughness: 0.5, metalness: 0.2 });
+  const boxAt = (mat, sx, sy, sz, x, y, z, parent) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+
+  /**
+   * A live packing cell: cartons side by side, items added one at a time. With robot: true the
+   * first carton gets a conveyor and a gantry robot with a suction gripper that picks each item
+   * off the belt and places it. Returns a controller: { queue, place, divert, ghost, reset, cartonAt }.
+   */
+  function live(cartons, { robot = false, labels = [] } = {}) {
+    stop();
+    clear();
+    last = null;
+    const gap = 8;
+    const belt = robot ? { len: 34, w: 14, y: 9 } : null;
+    const lead = robot ? belt.len + 6 : 0;
+    const width = lead + cartons.reduce((a, c) => a + c.l, 0) + gap * (cartons.length - 1);
+    let x = -width / 2 + lead;
+    const gs = cartons.map((c) => {
+      const g = cartonGroup(c);
+      g.add(stagingTape(c.l, c.w));
+      g.position.x = x + c.l / 2;
+      x += c.l + gap;
+      world.add(g);
+      groups.push(g);
+      return g;
+    });
+    // A label stencilled on the floor in front of each carton.
+    labels.forEach((text, k) => {
+      if (!text || !gs[k]) return;
+      const cv = Object.assign(document.createElement("canvas"), { width: 1024, height: 128 }), g = cv.getContext("2d");
+      g.fillStyle = "rgba(233,236,240,.9)";
+      g.font = "600 64px Archivo, -apple-system, 'Segoe UI', sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(text.toUpperCase(), 512, 64);
+      const tex = canvasTexture(cv);
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(cartons[k].l * 1.15, (cartons[k].l * 1.15) / 8), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.set(0, 0.06, cartons[k].w / 2 + 7.5);
+      gs[k].add(plane);
+    });
+    const c0 = cartons[0], g0 = gs[0];
+    // Carton-local coordinates of a packed box's center.
+    const rest = (c, p) => new THREE.Vector3(p.x + p.l / 2 - c.l / 2, p.z + p.h / 2, p.y + p.w / 2 - c.w / 2);
+    const rig = {};
+    if (robot) {
+      // Conveyor: a belt on a steel frame, running toward the carton along x, its end beside it.
+      const cv = new THREE.Group();
+      cv.position.set(-c0.l / 2 - 4 - belt.len / 2, 0, 0); // in carton-0 local space
+      g0.add(cv);
+      boxAt(rubber, belt.len, 0.5, belt.w, 0, belt.y - 0.25, 0, cv);
+      boxAt(steel, belt.len + 1, 1.4, 0.6, 0, belt.y - 1, belt.w / 2 + 0.3, cv);
+      boxAt(steel, belt.len + 1, 1.4, 0.6, 0, belt.y - 1, -belt.w / 2 - 0.3, cv);
+      for (const lx of [-belt.len / 2 + 2, belt.len / 2 - 2]) for (const lz of [belt.w / 2, -belt.w / 2]) boxAt(steel, 0.9, belt.y - 1.7, 0.9, lx, (belt.y - 1.7) / 2, lz, cv);
+      for (let k = -belt.len / 2 + 1.5; k < belt.len / 2; k += 3) boxAt(alu, 0.5, 0.18, belt.w - 0.4, k, belt.y + 0.05, 0, cv).castShadow = false;
+      boxAt(safety, 0.7, 0.6, belt.w + 1.6, belt.len / 2 + 0.2, belt.y - 0.3, 0, cv); // end stop
+      rig.pickX = -c0.l / 2 - 4 - 4; // where the robot picks, near the belt's end
+      rig.beltY = belt.y;
+      // Gantry: four posts, two rails along x, a bridge along z, a carriage and a vertical axis.
+      const top = c0.h + 22, x0 = rig.pickX - 9, x1 = c0.l / 2 + 4, zr = Math.max(c0.w, belt.w) / 2 + 5;
+      const frame = new THREE.Group();
+      g0.add(frame);
+      for (const px of [x0, x1]) for (const pz of [zr, -zr]) boxAt(steel, 1.6, top, 1.6, px, top / 2, pz, frame);
+      for (const pz of [zr, -zr]) { boxAt(alu, x1 - x0 + 1.6, 1.4, 1.4, (x0 + x1) / 2, top + 0.7, pz, frame); boxAt(safety, x1 - x0, 0.25, 0.3, (x0 + x1) / 2, top + 1.5, pz, frame); }
+      const bridge = new THREE.Group();
+      frame.add(bridge);
+      boxAt(alu, 2.2, 1.8, zr * 2 + 1.4, 0, top + 2.3, 0, bridge);
+      const carriage = new THREE.Group();
+      bridge.add(carriage);
+      boxAt(steel, 3.4, 2.6, 3.4, 0, top + 2.3, 0, carriage);
+      const rod = boxAt(alu, 1, 1, 1, 0, 0, 0, carriage);
+      const head = new THREE.Group();
+      carriage.add(head);
+      boxAt(steel, 3.2, 0.8, 3.2, 0, 0.4, 0, head);
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 24), rubber);
+      cup.position.y = -0.05;
+      head.add(cup);
+      Object.assign(rig, { top, bridge, carriage, rod, head, x0, x1 });
+      rig.move = (hx, hy, hz) => {
+        bridge.position.x = hx;
+        carriage.position.z = hz;
+        head.position.y = hy;
+        const len = Math.max(0.5, top + 1 - hy);
+        rod.scale.set(1, len, 1);
+        rod.position.y = hy + len / 2;
+      };
+      rig.home = new THREE.Vector3(rig.pickX, c0.h + 8, 0);
+      rig.move(rig.home.x, rig.home.y, rig.home.z);
+    }
+    const span = Math.max(width, Math.max(...cartons.map((c) => c.w)) + 10, robot ? c0.h + 24 : 0);
+    view.span = span;
+    // Look along the line of equipment from the front, a little from the right, and aim right of
+    // center so the comparison carton clears the score panel.
+    view.theta = -0.3;
+    view.phi = 0.95;
+    view.dist = span * (robot ? 1.7 : 2.9);
+    view.target.set(width * (robot ? 0.3 : 0.2), Math.max(...cartons.map((c) => c.h)) * (robot ? 0.35 : 0.1), 0);
+    lightFor(span * 0.8);
+    stopIdle();
+    draw();
+
+    let queueMeshes = [];
+    const ghosts = [];
+    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const tween = (ms, f) => new Promise((resolve) => {
+      if (reducedMotion || ms <= 0) { f(1); draw(); resolve(); return; }
+      const t0 = performance.now();
+      const tick = (now) => {
+        const t = Math.min(1, (now - t0) / ms);
+        f(ease(t));
+        draw();
+        if (t < 1) requestAnimationFrame(tick); else resolve();
+      };
+      requestAnimationFrame(tick);
+    });
+    const meshFor = (c, p) => {
+      const m = itemMesh({ ...p, wrap: 0 }, c);
+      meshes.push(m);
+      return m;
+    };
+    const api = {
+      cartonAt: (k) => gs[k],
+      /** Shows the upcoming items on the belt; the first is at the pickup point. */
+      queue(items) {
+        if (!robot) return;
+        for (const m of queueMeshes) g0.remove(m);
+        queueMeshes = items.slice(0, 4).map((it, i) => {
+          const p = { ...it, x: 0, y: 0, z: 0, l: it.a, w: it.b, h: it.h, line: it.id };
+          const m = meshFor(c0, p);
+          // Queue upstream along the belt, spaced by the items' lengths.
+          m.position.set(rig.pickX - i * 9, rig.beltY + it.h / 2, 0);
+          m.userData.rest = m.position.clone();
+          g0.add(m);
+          return m;
+        });
+        draw();
+      },
+      /** Places item p (with x, y, z, l, w, h) in carton k. The robot carries it when it's the robot's carton. */
+      async place(k, p, { speed = 1 } = {}) {
+        const c = cartons[k], g = gs[k];
+        const target = rest(c, p);
+        if (robot && k === 0 && queueMeshes.length) {
+          const m = queueMeshes.shift();
+          g.remove(m);
+          const item = meshFor(c, p);
+          item.position.copy(m.position);
+          g.add(item);
+          const d = (ms) => ms / speed;
+          const hold = () => rig.move(item.position.x, item.position.y + p.h / 2 + 0.3, item.position.z);
+          const from = rig.head.position.y;
+          // Down to the item, grip, lift clear, travel, lower into place, release, back up.
+          const start = new THREE.Vector3(rig.bridge.position.x, from, rig.carriage.position.z);
+          await tween(d(280), (t) => rig.move(start.x + (item.position.x - start.x) * t, from + (item.position.y + p.h / 2 + 0.3 - from) * t, start.z + (item.position.z - start.z) * t));
+          const clear = c.h + 4 + p.h / 2;
+          const a = item.position.clone();
+          // A diverted item doesn't rotate; a placed one turns to its packed orientation on the way.
+          const turn = p.l !== p.a;
+          await tween(d(260), (t) => { item.position.y = a.y + (clear - a.y) * t; hold(); });
+          await tween(d(520), (t) => {
+            item.position.x = a.x + (target.x - a.x) * t;
+            item.position.z = a.z + (target.z - a.z) * t;
+            if (turn) item.rotation.y = (1 - t) * (Math.PI / 2);
+            hold();
+          });
+          await tween(d(320), (t) => { item.position.y = clear + (target.y - clear) * t; hold(); });
+          item.position.copy(target);
+          item.rotation.y = 0;
+          item.userData.rest = target.clone();
+          const up = rig.head.position.y;
+          await tween(d(200), (t) => rig.move(target.x, up + 4 * t, target.z));
+          return;
+        }
+        const item = meshFor(c, p);
+        g.add(item);
+        item.userData.rest = target.clone();
+        const fromY = c.h + 10;
+        await tween(380 / speed, (t) => { item.position.set(target.x, fromY + (target.y - fromY) * t, target.z); });
+      },
+      /** An item with no legal placement slides off the end of the belt into the reject chute. */
+      async divert({ speed = 1 } = {}) {
+        if (!robot || !queueMeshes.length) return;
+        const m = queueMeshes.shift();
+        const a = m.position.clone();
+        await tween(420 / speed, (t) => { m.position.set(a.x, a.y - 14 * t * t, a.z + 9 * t); m.rotation.x = t * 0.9; });
+        g0.remove(m);
+        draw();
+      },
+      /** A translucent preview box at p in carton k (green if legal, red if not); null hides it. */
+      ghost(k, p, ok = true) {
+        let gm = ghosts[k];
+        if (!p) { if (gm) gm.visible = false; draw(); return; }
+        if (!gm) {
+          gm = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0x4cc38a, transparent: true, opacity: 0.35, depthWrite: false }));
+          gm.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 })));
+          gm.renderOrder = 8;
+          gm.raycast = () => {};
+          gs[k].add(gm);
+          ghosts[k] = gm;
+        }
+        gm.visible = true;
+        gm.material.color.set(ok ? 0x4cc38a : 0xf0604d);
+        gm.scale.set(p.l, p.h, p.w);
+        gm.position.copy(rest(cartons[k], p));
+        draw();
+      },
+      draw,
+    };
+    return api;
+  }
+
   /* ---------- Input ---------- */
 
   const pointers = new Map();
@@ -850,5 +1074,5 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     tip.style.opacity = 1;
   }
 
-  return { show, snapshot, play, stop, showCount, playDrop, count: () => meshes.length, hideHint: () => (hint.style.opacity = 0), stopIdle };
+  return { show, snapshot, play, stop, showCount, playDrop, live, count: () => meshes.length, hideHint: () => (hint.style.opacity = 0), stopIdle };
 }

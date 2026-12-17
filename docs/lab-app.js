@@ -1,5 +1,5 @@
-import { generateOrders, packForDisplay, CANDIDATES, CATALOG, PRICES } from "./lab.js?v=3.3.0";
-import { createViewer } from "./viewer.js?v=3.3.0";
+import { generateOrders, packForDisplay, CANDIDATES, CATALOG, PRICES } from "./lab.js?v=3.4.0";
+import { createViewer } from "./viewer.js?v=3.4.0";
 
 const $ = (s) => document.querySelector(s);
 const money = (x) => `$${x.toFixed(2)}`;
@@ -12,7 +12,7 @@ $("#sku-count").textContent = CATALOG.length;
 
 /* ---------- Worker ---------- */
 
-const worker = new Worker(new URL("./lab-worker.js?v=3.3.0", import.meta.url), { type: "module" });
+const worker = new Worker(new URL("./lab-worker.js?v=3.4.0", import.meta.url), { type: "module" });
 worker.onmessage = ({ data }) => {
   if (data.type === "progress") {
     $("#progress i").style.width = `${Math.round(data.p * 100)}%`;

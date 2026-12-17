@@ -9,6 +9,7 @@ Packaging decisions sit where three real pressures meet: carriers bill by size, 
 - **[Pack an order](https://rammallela.github.io/box-fit/):** find the smallest carton for one order, in 3D, and watch the search that finds it.
 - **Protective packaging:** wrap, lining and fill planned for each item from how fragile it is, following carrier guidance, then packed at their real thickness.
 - **Packaging decision model:** a neural network, trained in PyTorch on 20,000 simulated shipments, predicts each item's damage risk in every packing option, so the page can pick the cheapest packing in shipping, materials and expected damage together. It runs in the browser.
+- **[Robot packing](https://rammallela.github.io/box-fit/robot.html):** items arrive on a conveyor one at a time, and a robot must place each before it sees the rest. Its policy was trained with deep reinforcement learning (PPO) and beats the standard heuristics. Watch it, or try to beat it yourself.
 - **Drop test:** drop and shake the packed carton in a physics simulation and see what breaks.
 - **[Carton lab](https://rammallela.github.io/box-fit/lab.html):** decide which carton sizes a warehouse should stock, by packing 10,000 orders against 30 sizes and choosing the cheapest set, optionally only from sizes that meet the EU limit.
 
@@ -80,6 +81,25 @@ What the model picks depends on the order: full protection for glassware and kit
 
 Deciding with the network costs 6.7% less per order than always using full protection ($33.70), and its damage probabilities are calibrated: items it gives a 30% chance break about 30% of the time. The training data, the cushion-curve physics behind it, the baselines and the limits are in **[training/](training/README.md)**, with a [notebook](training/train.ipynb) you can read on GitHub.
 
+## Robot packing
+
+<img src="assets/demo-robot.gif" alt="A gantry robot picks items off a conveyor and packs them into a carton, beside a second carton packed by the best-fit heuristic; the learned policy finishes at 62% full against 60%" width="720">
+
+A packing robot beside a conveyor sees the current item and the next one, and must place each item before it sees the rest: no reordering, no repacking. This is **online 3D bin packing**, the problem behind robotic pick-and-pack and mixed-case palletizing (see [Zhao et al., AAAI 2021](https://doi.org/10.1609/aaai.v35i1.16155)). The carton is a heightmap on a 1-inch grid, like a depth camera's view; every placement must sit on 75% support, keep this-side-up items upright, and put nothing on a fragile item. An item with no legal spot is diverted.
+
+The robot's policy scores every **legal** placement with a small neural network, following the candidate-scoring approach of [packing configuration trees](https://mlanthology.org/iclr/2022/zhao2022iclr-learning/) (Zhao, Yu and Xu, ICLR 2022), so it can never break a rule, even while learning. It was trained with **proximal policy optimization (PPO)** in PyTorch on 19,000 simulated conveyors, in 36 minutes on two CPU cores, and runs in the browser in plain JavaScript.
+
+| On 500 unseen 60-item conveyors | Average fill |
+|---|---|
+| Random legal placement | 36.4% |
+| Lowest first (deepest bottom-left) | 52.7% |
+| Best fit (lowest resulting top) | 56.1% |
+| **Learned policy (PPO)** | **58.8%** |
+
+That's 4.8% more goods per carton than the best heuristic, and better on 66% of individual conveyors. Measured against best fit's choices, it builds level surfaces: its items end flush with a neighbour almost twice as often, even when that means landing a little higher. The details, training curve and limits are in **[training/robot/](training/robot/README.md)**.
+
+**Beat the algorithm:** in "Your turn" you pack the same conveyor as the robot, aiming on a top-down heightmap, while it packs its own carton beside yours. Add `?seed=36` to the page's address to replay a particular conveyor.
+
 ## Drop test
 
 <img src="assets/demo-drop.gif" alt="A protected carton of wine glasses, each wrapped in bubble wrap inside a cushioned lining with air pillows, dropped flat, on an edge and on a corner, then vibrated: everything survives" width="640">
@@ -144,7 +164,7 @@ You can change the number of orders, generate a new order history, or change the
 
 ## Tests
 
-`npm test` runs 63 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
+`npm test` runs 72 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
 
 - every packing of 400 generated orders, with all three strategies, obeys every rule: no overlaps, nothing outside the carton, no item resized or tipped, 75% support, nothing on fragile items, no crushing, 50 lb limit
 - Search never needs a bigger carton than either simple strategy
@@ -152,6 +172,7 @@ You can change the number of orders, generate a new order history, or change the
 - split orders keep every item and respect the weight limit
 - the assortment optimizer matches brute force; more sizes never cost more; nothing beats the floor
 - order generation is repeatable from its seed
+- robot packing: the JavaScript and Python environments agree on every candidate and feature; the learned policy replays exactly as in Python and beats best fit on conveyors from JavaScript's own generator; every candidate obeys the support, fragile and size rules; diverted items keep the conveyor moving
 - decision model: browser inference matches PyTorch to 1e-4; the shipped model's features match the browser's; feature rows are complete and finite for every option; decisions pick the lowest expected cost; must-comply mode stays within the EU limit whenever an option can; cushion curves are stiff for light items and bottom out for heavy ones; randomized handling is repeatable from its seed
 - protection: each class's plan keeps the design drop under its rating; more fragile never means less cushion; protected items stay inside the lining without overlapping; only products count as filled space; protected glassware that breaks bare survives the drop test, and so does every sample order
 - drop test: bare glass breaks and cushioned glass survives; sturdy items survive what breaks glass; void fill lowers every item's peak; a completely full carton gets no benefit from fill; no item ever leaves the carton; results are deterministic
@@ -162,7 +183,7 @@ You need [Node.js](https://nodejs.org) 22 or newer for the tests. The site is pl
 
 ```bash
 npm install              # installs the physics engine for the tests
-npm test                 # 63 tests
+npm test                 # 72 tests
 npm run benchmark        # reproduce the numbers above
 cd docs && python -m http.server 8000   # then open http://localhost:8000
 ```
@@ -172,6 +193,7 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 - **Made-up data.** Products, orders and prices are invented for illustration. Postage is a simple per-pound rate, not any carrier's rate card or zones.
 - **Rectangular items only**, aligned with the carton walls; soft goods don't compress.
 - **A heuristic, not a proof**, except where it says so: packing is NP-hard. When Search's carton is above the floor, a smaller one might still work.
+- **The robot packs on a 1-inch grid**, with one item of lookahead and no buffer, and its stability rule is a support threshold rather than physics. See [training/robot/](training/robot/README.md).
 - **The damage-risk model learns from the simulation**, so it inherits the simulation's assumptions. See [training/](training/README.md) for its limits.
 - **The drop test is a model, not a lab test.** Items are rigid boxes; wrap, lining and fill are modeled as each item's cushion stiffness and as drag, not as individual bubbles and pillows; cushion stiffness and fragility ratings are typical values, not measured ones. Real packaging engineers use measured cushion curves and test to standards such as ISTA.
 - **The lab tests fits with the five sorting rules, not the full search**, to stay fast, so a few orders land in a slightly larger carton than the pack page would choose.
@@ -181,7 +203,7 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 - [x] **Drop test:** physics simulation of drops and truck vibration, with fragility ratings and void fill
 - [x] **Protective packaging:** wrap, lining and fill planned per item from its fragility, packed at real thickness
 - [x] **Packaging decision model:** a neural network, trained in PyTorch on simulated drop tests, that prices each packing's damage risk and picks the cheapest overall; EU compliance in the lab
-- [ ] **Robot packing:** items arrive on a conveyor one at a time; a deep reinforcement learning agent places them, against the rules and against you
+- [x] **Robot packing:** items arrive on a conveyor one at a time; a deep reinforcement learning agent places them, against the heuristics and against you
 - [ ] **Trailer loading:** pallets in a truck, loaded by delivery stop under axle weight limits
 - [ ] Upload your own order history (CSV) to the lab
 
@@ -196,6 +218,8 @@ docs/features.js     the model's 34 features for each packed item (shared with t
 docs/model.js        runs the trained network in the browser
 docs/model/          the exported network (JSON)
 docs/decide.js       cost model and the packaging decision
+docs/robot.js        robot packing cell: heightmap, legal placements, heuristics, learned policy
+docs/robot-app.js    Robot packing page: watch mode and Beat the algorithm
 docs/droptest.js     drop test physics and damage model (cannon-es)
 docs/drop-worker.js  runs the drop test off the main thread
 docs/viewer.js       3D carton viewer and drop playback (three.js)
@@ -205,7 +229,8 @@ tests/               node:test suites
 scripts/benchmark.js reproduces the README's numbers
 scripts/simulate.js  generates the model's training data (worker threads, physics)
 scripts/costs.js     prices every training packing, to judge the model's decisions
-training/            training script, notebook, report and model card
+training/            damage-risk model: training script, notebook, report and model card
+training/robot/      robot policy: environment, PPO trainer, report and model card
 ```
 
 Built by [Ram Mallela](https://github.com/RamMallela). MIT licensed.

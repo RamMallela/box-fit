@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Box Fit: robot packing</title>
+<meta name="description" content="A packing robot that learned to place items from a conveyor with deep reinforcement learning, against standard heuristics, and against you.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 3 29 9.5v13L16 29 3 22.5v-13z' fill='%23C9955A'/><path d='M3 9.5 16 16l13-6.5M16 16v13' stroke='%237A4E22' stroke-width='1.6' fill='none'/><path d='M9.5 6.2 22.6 12.8v4' stroke='%23F2C230' stroke-width='2.6' fill='none'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=3.4.0">
+<style>
+[hidden]{display:none!important}
+.stage{position:relative;height:max(720px,100vh);overflow:hidden;
+  background:radial-gradient(120% 90% at 55% 30%,#262b32 0%,#171a1f 45%,#0e1013 100%)}
+#viewer{position:absolute;inset:0}
+.scrim{position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(180deg,rgba(14,16,19,.92) 0,rgba(14,16,19,.5) 190px,rgba(14,16,19,0) 330px),
+             radial-gradient(130% 100% at 50% 50%,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
+.overlay-top{position:absolute;top:0;left:0;right:0;z-index:4;pointer-events:none}
+.overlay-top > *{pointer-events:auto}
+.inset{padding:0 max(20px,calc((100% - 1320px) / 2 + 28px))}
+.edge-l{left:max(20px,calc((100% - 1320px) / 2 + 28px))}
+.edge-r{right:max(20px,calc((100% - 1320px) / 2 + 28px))}
+.title{position:absolute;top:78px;z-index:2;text-shadow:0 1px 18px rgba(0,0,0,.6);max-width:520px;pointer-events:none}
+.title h1{margin:0;font-size:clamp(26px,2.6vw,36px);line-height:1.08;font-weight:500;font-stretch:118%;letter-spacing:-.015em}
+.title p{margin:10px 0 0;color:var(--ink-2);font-size:15px;max-width:32em}
+.panel{position:absolute;top:78px;width:330px;z-index:2}
+.dock{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;z-index:3;padding:8px 10px 8px 12px;border-radius:999px}
+
+/* Score panel */
+.panel .seg{display:flex;margin:14px 16px 0}
+.panel .seg button{flex:1}
+.scores{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);margin-top:14px}
+.score{padding:14px 18px 16px}
+.score + .score{border-left:1px solid var(--line)}
+.score .k{font-size:12.5px;color:var(--muted)}
+.score .v{font-size:40px;font-weight:300;font-stretch:118%;line-height:1.05;margin-top:2px}
+.score .s{font-size:12.5px;color:var(--muted);margin-top:4px}
+.score.lead .v{color:var(--accent)}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:11px 18px;border-top:1px solid var(--line);font-size:13.5px}
+.row .k{color:var(--muted)}
+.row select{background:#1a1e24;border:1px solid var(--line-2);border-radius:8px;color:var(--ink);padding:5px 8px;font:inherit;font-size:13.5px}
+.note{padding:11px 18px 14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);margin:0;line-height:1.45}
+
+/* Conveyor card */
+.feed{position:absolute;bottom:92px;width:330px;z-index:2;padding:14px 16px}
+.feed h2{font-size:14px;margin:0 0 10px;font-weight:600}
+.feed-items{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.feed-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+.feed-item .k{font-size:11.5px;color:var(--muted)}
+.feed-item .n{font-weight:600;margin:2px 0 2px}
+.feed-item .d{color:var(--ink-2)}
+.feed-item.now{border-color:rgba(233,162,59,.6);background:rgba(233,162,59,.06)}
+.feed-stats{display:flex;gap:14px;font-size:12.5px;color:var(--muted);margin-top:10px}
+
+/* Your turn: the top-down grid */
+.grid-card{padding:12px 14px 14px}
+.grid-card canvas{width:100%;display:block;border-radius:8px;cursor:crosshair;touch-action:none;image-rendering:auto}
+.grid-tools{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--muted)}
+.grid-msg{min-height:1.4em;font-size:12.5px;color:var(--ink-2);margin-top:6px}
+.legend-h{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);margin-top:8px}
+.legend-h i{display:inline-block;width:90px;height:8px;border-radius:4px;background:linear-gradient(90deg,#20262e,#2f5f8f,#6fa8dc,#d8ebfb)}
+.done-card{position:absolute;inset:0;margin:auto;width:min(440px,90%);height:max-content;z-index:5;padding:22px 24px;text-align:left}
+.done-card h2{margin:0 0 6px;font-size:22px;font-weight:500;font-stretch:115%}
+.done-card p{margin:0 0 14px;color:var(--ink-2);font-size:14.5px}
+
+/* Below */
+.wrap{max-width:1320px;margin:0 auto;padding:0 28px 40px}
+.below{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin:22px 0}
+.below > *{min-width:0}
+.span2{grid-column:1 / -1}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-weight:500;font-size:12.5px;color:var(--muted)}
+td.r,th.r{text-align:right}
+tr.win td{color:var(--accent)}
+.chart svg{display:block;width:100%;height:auto}
+.chart .ax{stroke:var(--line-2)}
+.chart text{fill:var(--muted);font-size:11px}
+.how ol{padding-left:20px;margin:0}
+.how li{margin:0 0 10px;line-height:1.5;color:var(--ink-2)}
+.how li strong{color:var(--ink)}
+.refs{font-size:13px;color:var(--muted);margin:12px 0 0}
+footer{color:var(--muted);font-size:13px;padding:10px 0 30px}
+@media (max-width:1060px){
+  .stage{height:auto;min-height:0;display:flex;flex-direction:column;padding-bottom:16px}
+  #viewer{position:relative;height:440px;order:0}
+  .overlay-top{position:relative}
+  .title{position:relative;top:auto;left:auto;padding:8px 16px 12px;max-width:none}
+  .scrim{display:none}
+  .panel,.feed{position:static;width:auto;margin:14px 16px 0}
+  .dock{position:static;transform:none;margin:14px 16px 0;justify-content:center;flex-wrap:wrap;border-radius:var(--radius)}
+  .below{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+</head>
+<body>
+<main>
+  <section class="stage" aria-label="Robot packing cell">
+    <div class="overlay-top inset">
+      <header class="bar">
+        <a class="wordmark" href="./" aria-label="Box Fit home">
+          <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 29 9.5v13L16 29 3 22.5v-13z" fill="#B98A57"/><path d="M3 9.5 16 16l13-6.5M16 16v13" stroke="#5E3F1E" stroke-width="1.4" fill="none"/><path d="M9.5 6.2 22.6 12.8v4" stroke="#E9A23B" stroke-width="2.2" fill="none"/></svg>
+          Box Fit
+        </a>
+        <nav class="tabs" aria-label="Pages">
+          <a href="./">Pack an order</a>
+          <a href="lab.html">Carton lab</a>
+          <a href="robot.html" aria-current="page">Robot packing</a>
+        </nav>
+        <a class="source" href="https://github.com/RamMallela/box-fit">Source on GitHub</a>
+      </header>
+    </div>
+    <div class="title edge-l">
+      <h1>A packing robot that learned its own rules.</h1>
+      <p>Items arrive one at a time and each must go in before the next is seen. The robot's policy was trained with deep reinforcement learning on 19,000 simulated conveyors. Watch it against the standard heuristic, or try to beat it yourself.</p>
+    </div>
+    <div class="scrim" aria-hidden="true"></div>
+    <div class="canvas-wrap" id="viewer" aria-label="3D view of the robot packing cell. Drag to turn it, scroll or pinch to zoom.">
+      <div class="caption" id="caption" aria-live="polite"></div>
+    </div>
+
+    <aside class="panel glass edge-r" aria-labelledby="score-h">
+      <h2 class="sr" id="score-h">Score</h2>
+      <div class="seg" role="group" aria-label="Mode" id="mode">
+        <button type="button" data-m="watch" aria-pressed="true">Watch the robot</button>
+        <button type="button" data-m="play" aria-pressed="false">Your turn</button>
+      </div>
+      <div class="scores">
+        <div class="score lead"><div class="k" id="a-label">Learned policy</div><div class="v num" id="a-fill">0%</div><div class="s num" id="a-sub">carton filled</div></div>
+        <div class="score"><div class="k" id="b-label">Best fit</div><div class="v num" id="b-fill">0%</div><div class="s num" id="b-sub">carton filled</div></div>
+      </div>
+      <div class="row" id="vs-row"><label class="k" for="vs">Against</label>
+        <select id="vs"><option value="bestfit">Best fit (heightmap)</option><option value="lowest">Lowest first</option></select></div>
+      <div class="row"><span class="k" id="speed-k">Speed</span>
+        <div class="seg" role="group" aria-labelledby="speed-k" id="speed" style="margin:0">
+          <button type="button" data-v="1" aria-pressed="true">1×</button>
+          <button type="button" data-v="3" aria-pressed="false">3×</button>
+          <button type="button" data-v="12" aria-pressed="false">12×</button>
+        </div></div>
+      <div class="grid-card" id="grid-card" hidden>
+        <canvas id="grid" width="480" height="360" aria-label="Top view of your carton. Move over it to aim the item, click to place it, press R to turn it."></canvas>
+        <div class="legend-h">Height <i aria-hidden="true"></i> 0 to 18 in</div>
+        <div class="grid-tools"><span>Click to place. R turns it.</span><button class="btn-quiet" type="button" id="rotate">Turn</button></div>
+        <div class="grid-msg num" id="grid-msg" aria-live="polite"></div>
+      </div>
+      <p class="note" id="panel-note">Each placement must sit on at least 75% support, keep this-side-up items upright, and put nothing on top of fragile items. Items with no legal spot are diverted.</p>
+    </aside>
+
+    <aside class="feed glass edge-l" aria-labelledby="feed-h">
+      <h2 id="feed-h">Conveyor</h2>
+      <div class="feed-items">
+        <div class="feed-item now"><div class="k">Now</div><div class="n" id="now-n">–</div><div class="d num" id="now-d"></div></div>
+        <div class="feed-item"><div class="k">Next</div><div class="n" id="next-n">–</div><div class="d num" id="next-d"></div></div>
+      </div>
+      <div class="feed-stats num"><span id="f-step">Item 0 of 60</span><span id="f-div"></span></div>
+    </aside>
+
+    <div class="dock glass">
+      <button class="btn" type="button" id="go">Start</button>
+      <button class="btn-quiet" type="button" id="new">New conveyor</button>
+    </div>
+    <div class="done-card glass" id="done" hidden role="dialog" aria-labelledby="done-h">
+      <h2 id="done-h"></h2>
+      <p id="done-p"></p>
+      <button class="btn" type="button" id="again">Play another conveyor</button>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <div class="below">
+      <section class="sheet span2" aria-labelledby="res-h">
+        <h2 id="res-h">Results on 500 conveyors it never saw</h2>
+        <p class="lede">Each conveyor carries 60 items drawn from the catalog, about 1.4 cartons' worth, so no policy can place everything. The score is how full the 24 × 18 × 18 in carton ends up.</p>
+        <div class="table-scroll"><table class="num"><thead><tr><th>Policy</th><th class="r">Average fill</th><th class="r">Worst 10%</th><th class="r">Best 10%</th></tr></thead><tbody id="res-table"><tr><td colspan="4">Loading…</td></tr></tbody></table></div>
+        <p class="drop-note" id="res-note"></p>
+      </section>
+      <section class="sheet" aria-labelledby="curve-h">
+        <h2 id="curve-h">Learning to pack</h2>
+        <p class="lede">Fill on 200 validation conveyors as training went on. Dashed lines: the heuristics on the 500 test conveyors.</p>
+        <div class="chart" id="curve"></div>
+      </section>
+      <section class="sheet how" aria-labelledby="how-h">
+        <h2 id="how-h">How the robot learns</h2>
+        <ol>
+          <li><strong>See the carton as a heightmap.</strong> The carton is a 24 × 18 grid of stack heights, like a depth camera looking down. The robot sees the current item and the next one.</li>
+          <li><strong>List every legal placement.</strong> Each spot and turn where the item fits, rests on 75% support and puts nothing on a fragile item. Illegal moves are never offered, so the robot can't break a rule even while learning.</li>
+          <li><strong>Score each one.</strong> A small neural network scores each placement from 24 features: how high it lands, how well it's supported, the gap it leaves underneath, how much it touches walls and neighbours, whether its top ends flush with them, how uneven the surface becomes, and whether the next item could sit right on top.</li>
+          <li><strong>Learn from the outcome.</strong> Proximal policy optimization (PPO) adjusts the scores so placements that led to fuller cartons become more likely. No one tells it which placements are good: it finds out by packing 19,000 conveyors.</li>
+        </ol>
+        <p class="refs">The setup follows research on online 3D bin packing: Zhao et al., <a href="https://doi.org/10.1609/aaai.v35i1.16155">AAAI 2021</a>, and the candidate-scoring approach of packing configuration trees, Zhao, Yu and Xu, <a href="https://mlanthology.org/iclr/2022/zhao2022iclr-learning/">ICLR 2022</a>.</p>
+      </section>
+    </div>
+    <footer>Built by <a href="https://github.com/RamMallela">Ram Mallela</a>. Items are the lab's catalog, rounded up to whole inches. Everything runs in your browser.</footer>
+  </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module" src="robot-app.js?v=3.4.0"></script>
+</body>
+</html>

@@ -1,9 +1,9 @@
-import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js?v=3.3.0";
-import { ORDERS } from "./orders.js?v=3.3.0";
-import { createViewer } from "./viewer.js?v=3.3.0";
-import { CLASSES, CLASS_ORDER, classOf, packOption, planOption, dropInput, OPTIONS, OPTION_ORDER, SAFETY } from "./protection.js?v=3.3.0";
-import { decide } from "./decide.js?v=3.3.0";
-import { loadRiskModel } from "./model.js?v=3.3.0";
+import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js?v=3.4.0";
+import { ORDERS } from "./orders.js?v=3.4.0";
+import { createViewer } from "./viewer.js?v=3.4.0";
+import { CLASSES, CLASS_ORDER, classOf, packOption, planOption, dropInput, OPTIONS, OPTION_ORDER, SAFETY } from "./protection.js?v=3.4.0";
+import { decide } from "./decide.js?v=3.4.0";
+import { loadRiskModel } from "./model.js?v=3.4.0";
 
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => (Math.round(n * 100) / 100).toString();
@@ -391,7 +391,7 @@ function physics(runs, onDone, onFail) {
   // If the physics engine can't load (offline, or blocked by an extension), say so rather than hang.
   const timer = setTimeout(() => fail("The simulation is taking too long to start. Its physics engine loads from cdn.jsdelivr.net: check your connection or any content blocker, then try again."), 30000);
   try {
-    dropWorker ??= new Worker(new URL("./drop-worker.js?v=3.3.0", import.meta.url), { type: "module" });
+    dropWorker ??= new Worker(new URL("./drop-worker.js?v=3.4.0", import.meta.url), { type: "module" });
   } catch {
     fail("This browser can't run the simulation. Try a current version of Chrome, Edge, Firefox or Safari.");
     return;

@@ -1,0 +1,381 @@
+{
+ "bin": {
+  "l": 24,
+  "w": 18,
+  "h": 18
+ },
+ "min_support": 0.75,
+ "conveyor": 60,
+ "features": [
+  "z",
+  "top",
+  "support",
+  "gap",
+  "contact",
+  "wall",
+  "x",
+  "y",
+  "max_after",
+  "rotated",
+  "len",
+  "wid",
+  "hgt",
+  "fragile",
+  "fill",
+  "mean_height",
+  "max_height",
+  "next_volume",
+  "next_long",
+  "corner",
+  "blocked_above_fragile",
+  "flush",
+  "roughness",
+  "next_fits_on_top"
+ ],
+ "items": [
+  {
+   "id": 0,
+   "name": "Paperback",
+   "a": 8,
+   "b": 6,
+   "h": 1,
+   "fragile": false
+  },
+  {
+   "id": 1,
+   "name": "Hardcover",
+   "a": 10,
+   "b": 7,
+   "h": 2,
+   "fragile": false
+  },
+  {
+   "id": 2,
+   "name": "Cookbook",
+   "a": 10,
+   "b": 8,
+   "h": 1,
+   "fragile": false
+  },
+  {
+   "id": 3,
+   "name": "Board book",
+   "a": 6,
+   "b": 6,
+   "h": 1,
+   "fragile": false
+  },
+  {
+   "id": 4,
+   "name": "T-shirt",
+   "a": 10,
+   "b": 8,
+   "h": 1,
+   "fragile": false
+  },
+  {
+   "id": 5,
+   "name": "Hoodie",
+   "a": 12,
+   "b": 10,
+   "h": 3,
+   "fragile": false
+  },
+  {
+   "id": 6,
+   "name": "Jeans",
+   "a": 12,
+   "b": 9,
+   "h": 2,
+   "fragile": false
+  },
+  {
+   "id": 7,
+   "name": "Socks, 3-pack",
+   "a": 8,
+   "b": 5,
+   "h": 2,
+   "fragile": false
+  },
+  {
+   "id": 8,
+   "name": "Cap (boxed)",
+   "a": 8,
+   "b": 7,
+   "h": 5,
+   "fragile": false
+  },
+  {
+   "id": 9,
+   "name": "Shoebox",
+   "a": 13,
+   "b": 9,
+   "h": 5,
+   "fragile": false
+  },
+  {
+   "id": 10,
+   "name": "Kids shoebox",
+   "a": 10,
+   "b": 7,
+   "h": 4,
+   "fragile": false
+  },
+  {
+   "id": 11,
+   "name": "Mug (boxed)",
+   "a": 5,
+   "b": 5,
+   "h": 5,
+   "fragile": false
+  },
+  {
+   "id": 12,
+   "name": "French press (boxed)",
+   "a": 7,
+   "b": 5,
+   "h": 9,
+   "fragile": true
+  },
+  {
+   "id": 13,
+   "name": "Coffee beans, 12 oz",
+   "a": 7,
+   "b": 4,
+   "h": 3,
+   "fragile": false
+  },
+  {
+   "id": 14,
+   "name": "Tea tin",
+   "a": 4,
+   "b": 4,
+   "h": 5,
+   "fragile": false
+  },
+  {
+   "id": 15,
+   "name": "Spice set",
+   "a": 8,
+   "b": 5,
+   "h": 3,
+   "fragile": false
+  },
+  {
+   "id": 16,
+   "name": "Chef's knife (boxed)",
+   "a": 14,
+   "b": 3,
+   "h": 2,
+   "fragile": false
+  },
+  {
+   "id": 17,
+   "name": "Glass storage set",
+   "a": 10,
+   "b": 7,
+   "h": 6,
+   "fragile": true
+  },
+  {
+   "id": 18,
+   "name": "Phone case",
+   "a": 7,
+   "b": 4,
+   "h": 1,
+   "fragile": false
+  },
+  {
+   "id": 19,
+   "name": "Earbuds (boxed)",
+   "a": 4,
+   "b": 4,
+   "h": 2,
+   "fragile": false
+  },
+  {
+   "id": 20,
+   "name": "Wall charger",
+   "a": 4,
+   "b": 3,
+   "h": 2,
+   "fragile": false
+  },
+  {
+   "id": 21,
+   "name": "USB-C cable",
+   "a": 6,
+   "b": 4,
+   "h": 1,
+   "fragile": false
+  },
+  {
+   "id": 22,
+   "name": "Mouse (boxed)",
+   "a": 5,
+   "b": 4,
+   "h": 3,
+   "fragile": false
+  },
+  {
+   "id": 23,
+   "name": "Keyboard (boxed)",
+   "a": 18,
+   "b": 6,
+   "h": 2,
+   "fragile": false
+  },
+  {
+   "id": 24,
+   "name": "Webcam (boxed)",
+   "a": 6,
+   "b": 4,
+   "h": 4,
+   "fragile": false
+  },
+  {
+   "id": 25,
+   "name": "Bluetooth speaker",
+   "a": 8,
+   "b": 4,
+   "h": 4,
+   "fragile": false
+  },
+  {
+   "id": 26,
+   "name": "Tablet (boxed)",
+   "a": 11,
+   "b": 8,
+   "h": 2,
+   "fragile": true
+  },
+  {
+   "id": 27,
+   "name": "Lotion",
+   "a": 3,
+   "b": 2,
+   "h": 7,
+   "fragile": false
+  },
+  {
+   "id": 28,
+   "name": "Perfume (boxed)",
+   "a": 4,
+   "b": 3,
+   "h": 6,
+   "fragile": true
+  },
+  {
+   "id": 29,
+   "name": "Makeup kit",
+   "a": 8,
+   "b": 6,
+   "h": 2,
+   "fragile": false
+  },
+  {
+   "id": 30,
+   "name": "Shampoo",
+   "a": 3,
+   "b": 3,
+   "h": 9,
+   "fragile": false
+  },
+  {
+   "id": 31,
+   "name": "Candle (boxed)",
+   "a": 4,
+   "b": 4,
+   "h": 5,
+   "fragile": false
+  },
+  {
+   "id": 32,
+   "name": "Picture frame",
+   "a": 10,
+   "b": 8,
+   "h": 2,
+   "fragile": true
+  },
+  {
+   "id": 33,
+   "name": "Towel set",
+   "a": 12,
+   "b": 10,
+   "h": 4,
+   "fragile": false
+  },
+  {
+   "id": 34,
+   "name": "Desk lamp (boxed)",
+   "a": 10,
+   "b": 5,
+   "h": 4,
+   "fragile": false
+  },
+  {
+   "id": 35,
+   "name": "Throw pillow (vacuum packed)",
+   "a": 14,
+   "b": 10,
+   "h": 3,
+   "fragile": false
+  },
+  {
+   "id": 36,
+   "name": "Jigsaw puzzle",
+   "a": 10,
+   "b": 8,
+   "h": 2,
+   "fragile": false
+  },
+  {
+   "id": 37,
+   "name": "Board game",
+   "a": 12,
+   "b": 12,
+   "h": 3,
+   "fragile": false
+  },
+  {
+   "id": 38,
+   "name": "Plush toy",
+   "a": 9,
+   "b": 7,
+   "h": 6,
+   "fragile": false
+  },
+  {
+   "id": 39,
+   "name": "Building set",
+   "a": 15,
+   "b": 10,
+   "h": 3,
+   "fragile": false
+  },
+  {
+   "id": 40,
+   "name": "Yoga block",
+   "a": 9,
+   "b": 6,
+   "h": 4,
+   "fragile": false
+  },
+  {
+   "id": 41,
+   "name": "Water bottle (boxed)",
+   "a": 4,
+   "b": 4,
+   "h": 10,
+   "fragile": false
+  },
+  {
+   "id": 42,
+   "name": "Resistance bands",
+   "a": 8,
+   "b": 6,
+   "h": 3,
+   "fragile": false
+  }
+ ]
+}
