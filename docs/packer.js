@@ -15,7 +15,7 @@
 
 const EPS = 1e-6;
 
-/** Common corrugated carton sizes (inside dimensions, inches). */
+/** Common corrugated carton sizes (inside dimensions, inches), including two cubes packers keep for cushioned fragile goods. */
 export const CARTONS = [
   { name: "6 × 6 × 6", l: 6, w: 6, h: 6 },
   { name: "8 × 6 × 4", l: 8, w: 6, h: 4 },
@@ -26,7 +26,9 @@ export const CARTONS = [
   { name: "12 × 10 × 8", l: 12, w: 10, h: 8 },
   { name: "12 × 12 × 12", l: 12, w: 12, h: 12 },
   { name: "14 × 10 × 6", l: 14, w: 10, h: 6 },
+  { name: "14 × 14 × 14", l: 14, w: 14, h: 14 },
   { name: "16 × 12 × 8", l: 16, w: 12, h: 8 },
+  { name: "16 × 16 × 16", l: 16, w: 16, h: 16 },
   { name: "18 × 14 × 10", l: 18, w: 14, h: 10 },
   { name: "20 × 16 × 12", l: 20, w: 16, h: 12 },
   { name: "24 × 18 × 12", l: 24, w: 18, h: 12 },

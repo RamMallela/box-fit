@@ -1,7 +1,7 @@
-import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js?v=3.0.0";
-import { ORDERS } from "./orders.js?v=3.0.0";
-import { createViewer } from "./viewer.js?v=3.0.0";
-import { FRAGILITY } from "./droptest.js?v=3.0.0";
+import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js?v=3.2.0";
+import { ORDERS } from "./orders.js?v=3.2.0";
+import { createViewer } from "./viewer.js?v=3.2.0";
+import { CLASSES, CLASS_ORDER, classOf, chooseProtected, planOrder, insideLining, DESIGN_DROP_IN, SAFETY } from "./protection.js?v=3.2.0";
 
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => (Math.round(n * 100) / 100).toString();
@@ -10,14 +10,16 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const state = { preset: 0, lines: structuredClone(ORDERS[0].lines), strategy: "search", results: {}, playing: 0 };
+const state = { preset: 0, lines: structuredClone(ORDERS[0].lines), strategy: "search", protect: true, results: {}, bare: null, prot: null, playing: 0 };
+const packWith = (lines, s, opts) => (state.protect ? chooseProtected(lines, s, undefined, opts) : chooseCarton(lines, s, undefined, opts));
 
 const viewer = createViewer($("#viewer"), {
   label: (it) => {
     const l = state.lines[it.line];
     if (!l) return it.name;
-    const tags = [l.upright && "this side up", l.fragile && "fragile"].filter(Boolean).join(", ");
-    return `${l.name}: ${fmt(l.l)} × ${fmt(l.w)} × ${fmt(l.h)} in, ${fmt(l.weight)} lb${tags ? `, ${tags}` : ""}`;
+    const tags = [l.upright && "this side up", CLASSES[classOf(l)].label.toLowerCase()].filter(Boolean).join(", ");
+    const wrap = it.wrap ? `, in ${fmt(it.wrap)} in of bubble wrap` : "";
+    return `${l.name}: ${fmt(l.l)} × ${fmt(l.w)} × ${fmt(l.h)} in, ${fmt(l.weight)} lb, ${tags}${wrap}`;
   },
   onStep: (n, max) => setSteps(n, max),
 });
@@ -39,7 +41,7 @@ function renderItems() {
   $("#items").innerHTML = state.lines.map((l, i) => `
     <li class="item">
       <span class="swatch" style="background:var(--s${(i % 8) + 1})" aria-hidden="true"></span>
-      <span class="name">${esc(l.name)}${l.upright ? `<span class="tag">This side up</span>` : ""}${l.fragile ? `<span class="tag fragile">Fragile</span>` : ""}</span>
+      <span class="name">${esc(l.name)}${l.upright ? `<span class="tag">This side up</span>` : ""}<button type="button" class="cls" data-i="${i}" data-c="${classOf(l)}" aria-label="${esc(l.name)} is ${CLASSES[classOf(l)].label.toLowerCase()}. Change how fragile it is">${CLASSES[classOf(l)].label}</button></span>
       <span class="dims num">${fmt(l.l)} × ${fmt(l.w)} × ${fmt(l.h)} in, ${fmt(l.weight)} lb</span>
       <span class="qty">
         <button type="button" data-i="${i}" data-d="-1" aria-label="${l.qty === 1 ? "Remove" : "One fewer"} ${esc(l.name)}">${l.qty === 1 ? "×" : "−"}</button>
@@ -58,6 +60,18 @@ $("#presets").addEventListener("click", (e) => {
 });
 
 $("#items").addEventListener("click", (e) => {
+  const c = e.target.closest("button.cls");
+  if (c) {
+    // Cycle sturdy, delicate, fragile: the protection plan, carton and drop test all follow.
+    const line = state.lines[+c.dataset.i];
+    const next = CLASS_ORDER[(CLASS_ORDER.indexOf(classOf(line)) + 1) % CLASS_ORDER.length];
+    line.fragility = next;
+    line.fragile = next === "fragile";
+    state.preset = -1;
+    update();
+    document.querySelector(`#items button.cls[data-i="${c.dataset.i}"]`)?.focus();
+    return;
+  }
   const b = e.target.closest("button[data-d]");
   if (!b) return;
   const i = +b.dataset.i;
@@ -79,7 +93,8 @@ $("#form").addEventListener("submit", (e) => {
   if (Math.max(l, w, h) > 60) return (err.textContent = "Keep each side under 60 inches; the largest carton here is 24 inches long.");
   if (weight > MAX_WEIGHT) return (err.textContent = `Keep a single item under ${MAX_WEIGHT} lb, the most a carton here can hold.`);
   err.textContent = "";
-  state.lines.push({ name, l, w, h, weight, qty: 1, upright: f.get("upright") === "on", fragile: f.get("fragile") === "on" });
+  const fragility = f.get("fragility") || "sturdy";
+  state.lines.push({ name, l, w, h, weight, qty: 1, upright: f.get("upright") === "on", fragility, fragile: fragility === "fragile" });
   state.preset = -1;
   e.target.reset();
   e.target.elements.name.focus();
@@ -96,17 +111,62 @@ $("#strategy").addEventListener("click", (e) => {
   show(true);
 });
 
-function update() {
+$("#protect").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-p]");
+  if (!b || (b.dataset.p === "1") === state.protect) return;
+  state.protect = b.dataset.p === "1";
+  document.querySelectorAll("#protect button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  repack();
+});
+
+function repack() {
   state.playing++;
-  renderPresets();
-  renderItems();
   for (const s of Object.keys(STRATEGIES)) {
     const trace = [];
-    const r = chooseCarton(state.lines, s, undefined, { trace });
+    const r = packWith(state.lines, s, { trace });
     state.results[s] = { ...r, trace };
   }
   renderCompare();
+  renderPlan();
   show(true);
+}
+
+function update() {
+  renderPresets();
+  renderItems();
+  repack();
+}
+
+/* ---------- Protection plan ---------- */
+
+function renderPlan() {
+  const lines = state.lines;
+  const card = $("#plan-card");
+  if (!lines.length) { card.hidden = true; $("#protect-note").textContent = ""; return; }
+  card.hidden = false;
+  const plan = planOrder(lines);
+  const fill = plan.fill === "pillows" ? "air pillows" : "crumpled kraft paper";
+  $("#protect-note").textContent = state.protect
+    ? (plan.lining ? `Wrapped by fragility, ${plan.lining} in lining on all six sides, ${fill} in the gaps.` : `Nothing breakable: blocked in with ${fill}, no wrap needed.`)
+    : "Products only, loose in the carton: the smallest carton, and the most damage.";
+  $("#plan-lede").textContent = plan.lining
+    ? `This order gets a ${plan.lining} in lining on all six sides, set by its most fragile item, and each item gets its own wrap. Everything left over is filled with ${fill} so nothing can shift.`
+    : `Nothing in this order needs wrapping: every item survives a ${DESIGN_DROP_IN} in drop in its own packaging. The gaps are filled with ${fill} so nothing shifts.`;
+  $("#plan-table").innerHTML = lines.map((l, i) => {
+    const p = plan.plans[i];
+    return `<tr><td><span class="swatch" style="display:inline-block;margin-right:8px;background:var(--s${(i % 8) + 1})"></span>${esc(l.name)}</td>
+      <td>${p.label}, ${p.rating} G</td><td class="r">${p.wrap ? `${fmt(p.wrap)} in` : "None"}</td><td class="r">${p.cushion ? `${fmt(p.cushion)} in` : "None"}</td>
+      <td class="r">${Math.round(p.expected)} G</td><td>${esc(p.why)}</td></tr>`;
+  }).join("");
+  const bare = chooseCarton(lines, "search"), prot = chooseProtected(lines, "search");
+  const name = (r) => (r.carton ? r.carton.name : r.shipments ? r.shipments.map((x) => x.carton.name).join(" + ") : "no carton");
+  const empty = (r) => { const sh = shipmentsOf(r); return sh.length ? 1 - sh.reduce((a, x) => a + x.stats.itemVolume, 0) / sh.reduce((a, x) => a + x.stats.cartonVolume, 0) : null; };
+  const eb = empty(bare), ep = empty(prot);
+  $("#plan-note").innerHTML = name(bare) === name(prot)
+    ? `Protection fits in the same carton, ${name(prot)}.`
+    : `The cost of protection: bare, this order fits a <strong>${name(bare)}</strong>, billed as ${billedOf(bare)} lb${eb != null ? ` with ${pct(eb)} empty space` : ""}. Protected, it needs a <strong>${name(prot)}</strong>, billed as ${billedOf(prot)} lb${ep != null ? ` with ${pct(ep)} empty space` : ""}.` +
+      (ep != null && ep > 0.5 ? ` Wrap, lining and fill all count as empty space under the EU rule, so protecting breakables is exactly where the 50% limit bites.` : "") +
+      ` Ratings are typical fragility levels; planned shock uses a ${Math.round((SAFETY - 1) * 100)}% margin for breakables.`;
 }
 
 const shipmentsOf = (r) => (r.carton ? [{ carton: r.carton, placed: r.placed, stats: r.stats }] : r.shipments ?? []);
@@ -154,8 +214,9 @@ function show(animate) {
   const notice = $("#notice");
   const watchable = state.strategy === "search" && r.carton && (r.trace.length > 1 || r.tried.length);
   $("#watch").disabled = !watchable;
-  $("#drop").disabled = !r.carton;
-  $("#drop").title = r.carton ? "" : "The drop test runs on single-carton orders";
+  const dropOk = !!(chooseCarton(state.lines, "search").carton && chooseProtected(state.lines, "search").carton);
+  $("#drop").disabled = !dropOk;
+  $("#drop").title = dropOk ? "" : "The drop test runs on orders that ship in one carton";
   $("#drop-card").hidden = true;
   $("#watch").title = watchable ? "" : "Pick Search and an order with more than one carton to try";
 
@@ -206,7 +267,7 @@ function show(animate) {
     title.setAttribute("aria-label", r.carton.name.replace(/ × /g, " by "));
     title.classList.remove("small");
     metrics(s.billable, s.fill, 1 - s.fill);
-    $("#result-sub").textContent = `${fmt(s.weight)} lb of goods. Center of gravity ${pct(s.offCenter)} off-center, ${pct(s.cogHeight)} up.`;
+    $("#result-sub").textContent = `${fmt(s.weight)} lb${r.protection ? " packed" : " of goods"}. Center of gravity ${pct(s.offCenter)} off-center, ${pct(s.cogHeight)} up.`;
     if (r.floor && r.floor.name === r.carton.name) {
       proof.className = "proof best";
       proof.textContent = "✓ Smallest possible: every smaller carton fails a size, volume or weight check.";
@@ -219,7 +280,7 @@ function show(animate) {
         : "";
     }
   }
-  viewer.show(ships.map((x) => ({ carton: x.carton, placed: x.placed, cog: x.stats.cog })), { animate });
+  viewer.show(ships.map((x) => ({ carton: x.carton, placed: x.placed, cog: x.stats.cog, protection: r.protection })), { animate });
 }
 
 function setSteps(n, max) {
@@ -235,11 +296,16 @@ $("#steps").addEventListener("input", (e) => { state.playing++; caption(null); v
 /* ---------- Drop test ---------- */
 
 let dropWorker = null, dropId = 0;
-const drop = { result: null, fill: false };
+const drop = { result: null, run: "prot" };
+
+// The simulation needs only geometry, weight and each item's cushion and rating.
+const strip = (placed) => placed.map(({ uid, line, name, x, y, z, l, w, h, weight, fragile, cls, wrap, omega, rating }) =>
+  ({ uid, line, name, x, y, z, l, w, h, weight, fragile, cls, wrap, omega, rating }));
 
 function runDrop() {
-  const r = state.results[state.strategy];
-  if (!r.carton) return;
+  // Both packings of this order, each in its own carton: bare products, and the protected packing.
+  const bare = chooseCarton(state.lines, "search"), prot = chooseProtected(state.lines, "search");
+  if (!bare.carton || !prot.carton) return;
   const run = ++state.playing;
   const id = ++dropId;
   $("#drop").disabled = true;
@@ -252,9 +318,9 @@ function runDrop() {
     dropWorker = null;
   };
   // If the physics engine can't load (offline, or blocked by an extension), say so rather than hang.
-  const timer = setTimeout(() => fail("The drop test is taking too long to start. Its physics engine loads from cdn.jsdelivr.net: check your connection or any content blocker, then try again."), 20000);
+  const timer = setTimeout(() => fail("The drop test is taking too long to start. Its physics engine loads from cdn.jsdelivr.net: check your connection or any content blocker, then try again."), 25000);
   try {
-    dropWorker ??= new Worker(new URL("./drop-worker.js?v=3.0.0", import.meta.url), { type: "module" });
+    dropWorker ??= new Worker(new URL("./drop-worker.js?v=3.2.0", import.meta.url), { type: "module" });
   } catch {
     fail("This browser can't run the drop test. Try a current version of Chrome, Edge, Firefox or Safari.");
     return;
@@ -265,53 +331,64 @@ function runDrop() {
     clearTimeout(timer);
     $("#drop").disabled = false;
     if (data.error) { fail(`The drop test hit an error: ${esc(data.error)}`); return; }
-    drop.result = { ...data, carton: r.carton, placed: r.placed };
+    drop.result = {
+      bare: { ...data.results.bare, carton: bare.carton, placed: bare.placed, stats: bare.stats },
+      prot: { ...data.results.prot, carton: prot.carton, placed: prot.placed, stats: prot.stats, protection: prot.protection },
+    };
     renderDrop();
     playDrop(run);
   };
-  // Strip the packing down to what the simulation needs.
-  const placed = r.placed.map(({ uid, line, name, x, y, z, l, w, h, weight, fragile }) => ({ uid, line, name, x, y, z, l, w, h, weight, fragile }));
-  dropWorker.postMessage({ id, carton: { l: r.carton.l, w: r.carton.w, h: r.carton.h, name: r.carton.name }, placed });
+  // Bare items keep their real fragility ratings; they just have nothing cushioning them.
+  const rated = bare.placed.map((p) => ({ ...p, cls: classOf(state.lines[p.line]), rating: CLASSES[classOf(state.lines[p.line])].rating }));
+  // The protected packing is simulated inside its lining: the lining is part of each item's cushion.
+  const inner = insideLining(prot.carton, prot.placed, prot.protection.lining);
+  dropWorker.postMessage({ id, runs: [
+    { key: "bare", carton: { l: bare.carton.l, w: bare.carton.w, h: bare.carton.h }, placed: strip(rated) },
+    { key: "prot", carton: inner.carton, placed: strip(inner.placed), opts: { protectedPack: true } },
+  ] });
 }
 
 function renderDrop() {
-  const { bare, fill } = drop.result;
+  const { bare, prot } = drop.result;
   $("#drop-card").hidden = false;
-  const status = (i) => `<span class="${i.damaged ? "broke" : "ok"}">${Math.round(i.peakG)} G ${i.damaged ? "✗ breaks" : "✓"}</span>`;
-  $("#drop-table").innerHTML = bare.items.map((b, k) => {
-    const f = fill.items[k];
-    return `<tr><td><span class="swatch" style="display:inline-block;margin-right:8px;background:var(--s${(b.line % 8) + 1})"></span>${esc(b.name)}${b.fragile ? `<span class="tag fragile">Fragile</span>` : ""}</td>
-      <td class="r">${b.rating} G</td><td class="r">${status(b)}</td><td class="r">${status(f)}</td></tr>`;
+  $("#th-bare").textContent = `Bare, ${bare.carton.name}`;
+  $("#th-prot").textContent = `Protected, ${prot.carton.name}`;
+  const status = (i) => `<span class="${i.damaged ? "broke" : "ok"}">${Math.round(i.peakG)} G ${i.damaged ? "✗ damaged" : "✓"}</span>`;
+  $("#drop-table").innerHTML = bare.items.map((b) => {
+    const f = prot.items.find((x) => x.uid === b.uid) ?? prot.items.find((x) => x.line === b.line);
+    const cls = CLASSES[b.cls] ?? CLASSES.sturdy;
+    return `<tr><td><span class="swatch" style="display:inline-block;margin-right:8px;background:var(--s${(b.line % 8) + 1})"></span>${esc(b.name)}</td>
+      <td class="r">${cls.label}, ${b.rating} G</td><td class="r">${status(b)}</td><td class="r">${status(f)}${f.wrap ? `<br><small class="muted">${fmt(f.wrap)} in wrap</small>` : ""}</td></tr>`;
   }).join("");
-  const say = (res) => (res.survived ? `<span class="ok">everything survives</span>` : `<span class="broke">${res.damaged} item${res.damaged > 1 ? "s" : ""} break${res.damaged > 1 ? "" : "s"}</span>`);
-  $("#drop-verdict").innerHTML = `Without void fill, ${say(bare)}. With air pillows, ${say(fill)}.`;
-  const empty = bare.emptyShare;
-  $("#drop-note").innerHTML = `This carton is ${pct(empty)} empty space. ` +
-    (empty > 0.5
-      ? `That's over the 50% limit the EU's packaging regulation sets for e-commerce parcels from 2030, and air pillows count as empty space, so they don't help with that limit.`
-      : `That's within the 50% limit the EU's packaging regulation sets for e-commerce parcels from 2030.`) +
-    (fill.cushioning < 0.999 ? ` Air pillows reach ${pct(fill.cushioning)} of their full effect here, because they need about 40% empty space to work.` : "") +
-    ` Ratings are typical fragility levels: ${FRAGILITY.fragile} G for fragile items, ${FRAGILITY.normal} G for everyday packaged goods.`;
+  const say = (res) => (res.survived ? `<span class="ok">everything survives</span>` : `<span class="broke">${res.damaged} item${res.damaged > 1 ? "s are" : " is"} damaged</span>`);
+  $("#drop-verdict").innerHTML = `Bare in a ${bare.carton.name}, ${say(bare)}. Protected in a ${prot.carton.name}, ${say(prot)}.`;
+  const e = (r) => 1 - r.stats.fill;
+  $("#drop-note").innerHTML =
+    `Bare, the carton is ${pct(e(bare))} empty space; protected, ${pct(e(prot))}, because wrap, lining and fill all count as empty space under the EU's 2030 rule. ` +
+    (e(prot) > 0.5 ? `That's the real tension: protecting breakables pushes parcels over the 50% limit, which is why molded inserts and right-sized protective cartons matter. ` : "") +
+    `The wrap, lining and fill you see are drawn to the planned thicknesses; the simulation models them as each item's cushion stiffness and as drag, not as individual bubbles.`;
+  document.querySelectorAll("#drop-mode button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.run === drop.run));
 }
 
 async function playDrop(run = ++state.playing) {
-  const d = drop.result;
-  const res = drop.fill ? d.fill : d.bare;
+  const d = drop.result[drop.run];
+  const what = drop.run === "prot" ? `, protected in a ${d.carton.name}` : `, bare in a ${d.carton.name}`;
   viewer.hideHint();
-  await viewer.playDrop(d.carton, d.placed, res, {
-    onPhase: (label) => { if (run === state.playing) caption(`<strong>${label}</strong>${drop.fill ? ", with air pillows" : ", no void fill"}`); },
+  await viewer.playDrop(d.carton, d.placed, d, {
+    protection: drop.run === "prot" ? d.protection : null,
+    onPhase: (label) => { if (run === state.playing) caption(`<strong>${label}</strong>${what}`); },
   });
   if (run !== state.playing) return;
-  caption(res.survived
-    ? `<strong>Survived.</strong> Peak shock ${Math.round(Math.max(...res.items.map((i) => i.peakG)))} G.`
-    : `<strong>${res.damaged} item${res.damaged > 1 ? "s" : ""} broke</strong> (shown in red). Try it with air pillows.`);
+  caption(d.survived
+    ? `<strong>Survived.</strong> Peak shock ${Math.round(Math.max(...d.items.map((i) => i.peakG)))} G.`
+    : `<strong>${d.damaged} item${d.damaged > 1 ? "s" : ""} damaged</strong> (shown in red).${drop.run === "bare" ? " Watch the protected packing." : ""}`);
 }
 
 $("#drop").addEventListener("click", runDrop);
 $("#drop-mode").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-fill]");
+  const b = e.target.closest("button[data-run]");
   if (!b) return;
-  drop.fill = b.dataset.fill === "1";
+  drop.run = b.dataset.run;
   document.querySelectorAll("#drop-mode button").forEach((x) => x.setAttribute("aria-pressed", x === b));
   if (drop.result) playDrop();
 });
@@ -359,7 +436,7 @@ $("#watch").addEventListener("click", async () => {
     if (!still()) return;
   }
   caption(`<strong>${r.carton.name}</strong>: the smallest carton search could fill.`, 1);
-  viewer.show([{ carton: r.carton, placed: r.placed, cog: r.stats.cog }], { animate: true, keepView: false });
+  viewer.show([{ carton: r.carton, placed: r.placed, cog: r.stats.cog, protection: r.protection }], { animate: true, keepView: false });
   await wait(3500);
   if (still()) caption(null);
 });

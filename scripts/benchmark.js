@@ -22,7 +22,7 @@ const money = (x) => `$${x.toFixed(2)}`;
     if (vol(r.search.carton) < vol(r.largest.carton)) searchBeatsLargest++;
     if (r.search.carton.name === r.search.floor.name) provenBest++;
   }
-  console.log(`Packing ${n} generated orders into the 14 standard cartons`);
+  console.log(`Packing ${n} generated orders into the 16 cartons on the Pack page`);
   for (const s of Object.keys(totals)) {
     console.log(`  ${s.padEnd(8)} average carton ${Math.round(totals[s] / n)} cu in, ${(ms[s] / orders.length).toFixed(2)} ms per order`);
   }

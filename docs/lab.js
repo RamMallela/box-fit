@@ -9,7 +9,7 @@
 //
 // All products, orders and prices here are made up for illustration.
 
-import { tryCarton, ruledOut, expand, stats, rng, vol, DIM_DIVISOR } from "./packer.js?v=3.0.0";
+import { tryCarton, ruledOut, expand, stats, rng, vol, DIM_DIVISOR } from "./packer.js?v=3.2.0";
 
 /** Products: typical retail package sizes in inches, weights in pounds. */
 export const CATALOG = [
@@ -287,7 +287,7 @@ export function packForDisplay(order, carton) {
   return { carton, placed: r.placed, stats: stats(carton, r.placed), ok: r.ok };
 }
 
-/** The 14 sizes the "Pack an order" page uses: a typical generic assortment, used as the baseline. */
+/** A typical generic assortment of 14 sizes, used as the baseline. */
 export const STANDARD_14 = ["6 × 6 × 6", "8 × 6 × 4", "9 × 6 × 3", "10 × 8 × 4", "10 × 8 × 6", "12 × 9 × 4", "12 × 10 × 8",
   "12 × 12 × 12", "14 × 10 × 6", "16 × 12 × 8", "18 × 14 × 10", "20 × 16 × 12", "24 × 18 × 12", "24 × 18 × 18"]
   .map((name) => CANDIDATES.findIndex((c) => c.name === name));

@@ -7,7 +7,8 @@
 Packaging decisions sit where three real pressures meet: carriers bill by size, not just weight; regulators are capping empty space (the EU's packaging regulation limits e-commerce parcels to [50% empty space from 2030](https://eur-lex.europa.eu/EN/legal-content/summary/packaging-and-packaging-waste-from-2026.html)); and anything packed too loosely breaks in transit. Box Fit works on all three, in the browser:
 
 - **[Pack an order](https://rammallela.github.io/box-fit/):** find the smallest carton for one order, in 3D, and watch the search that finds it.
-- **Drop test:** drop and shake the packed carton in a physics simulation and see what breaks, with and without void fill.
+- **Protective packaging:** wrap, lining and fill planned for each item from how fragile it is, following carrier guidance, then packed at their real thickness.
+- **Drop test:** drop and shake the packed carton in a physics simulation and see what breaks, bare and protected.
 - **[Carton lab](https://rammallela.github.io/box-fit/lab.html):** decide which carton sizes a warehouse should stock, by packing 10,000 orders against 30 sizes and choosing the cheapest set.
 
 No install, no sign-up, no server: everything runs in your browser.
@@ -24,25 +25,50 @@ Carriers bill the larger of an order's actual weight and its carton's **dimensio
 | Pick order (as items come off the cart) | 12 × 12 × 12 | 13 lb |
 | Largest first | 18 × 14 × 10 | 19 lb |
 
-Largest first places the fragile framed print where nothing can stack on it and runs out of room. Search finds an order that leaves the print for last.
+Largest first places the fragile framed print where nothing can stack on it and runs out of room. Search finds an order that leaves the print for last. (These are bare packings: switch Packing to Bare on the page to see them. Protection, below, changes the carton.)
 
 **What it handles:** rotations, this-side-up items (spin, never tip), fragile items (nothing on top), crush protection (nothing rests on an item under half its weight), 75% base support, a 50 lb carton limit, and orders that need splitting across cartons. Each result shows the center of gravity and whether the carton is **provably** the smallest possible.
 
+## Protective packaging
+
+Real packing stations don't just stuff the gaps with air pillows. They protect each item according to how fragile it is, keep the goods off the carton walls on every side, and then fill what's left so nothing shifts. Carriers write their guidance in those terms: UPS asks for [at least 2 in of cushioning between the contents and the outer box](https://www.ups.com/packaging), and FedEx asks for [fragile products to be wrapped individually, then empty spaces filled](https://www.fedex.com/en-ag/small-and-medium-business/peer-insights/packaging-tips/packing-breakables.html).
+
+Box Fit plans protection the same way, per item. Mark each item Sturdy, Delicate or Fragile (click its tag), and it gets:
+
+| Fragility | Survives up to | Own wrap | Lining on all six sides | Void fill |
+|---|---|---|---|---|
+| Sturdy: books, apparel, sealed goods | 115 G | none | none | crumpled kraft paper |
+| Delicate: electronics, boxed ceramics | 70 G | 1/2 in bubble | 1 in | air pillows |
+| Fragile: glass, framed art | 40 G | 1 in bubble | 2 in | air pillows |
+
+Those are the minimums; the thickness actually comes from the physics. An item's cushion (its own wrap plus the lining) has to keep the expected shock of a 30 in drop under its rating, with a 25% margin for anything breakable, using the cushioned-impact model below. The lining is shared, so it's set by the most fragile item in the order, and sturdy items ride on it too.
+
+Protection takes room, so items are packed at their wrapped sizes, inside the lining. That's where the trade-off gets real:
+
+| Wine and glasses | Carton | Billed as | Empty space | Drop test |
+|---|---|---|---|---|
+| Bare | 12 × 12 × 12 | 13 lb | 44% | all 6 glass items damaged |
+| Protected | 24 × 18 × 18 | 56 lb | 88% | everything survives |
+
+Protection quadruples the billed weight, and because wrap, lining and fill all count as empty space under the EU rule, it pushes the parcel far past the 50% limit. That gap is exactly why molded inserts, right-sized protective cartons and better fragility data are worth money, and it's what the next stage, the packaging decision model, works on.
+
 ## Drop test
 
-<img src="assets/demo-drop.gif" alt="A carton of wine glasses dropped flat, on an edge and on a corner, then vibrated: without void fill six items turn red; with air pillows everything survives" width="640">
+<img src="assets/demo-drop.gif" alt="A protected carton of wine glasses, each wrapped in bubble wrap inside a cushioned lining with air pillows, dropped flat, on an edge and on a corner, then vibrated: everything survives" width="640">
 
 A smaller carton is cheaper, but does the order arrive in one piece? The drop test runs the packed carton through a sequence like parcel-shipping tests use: a flat drop from 30 in, an edge drop from 24 in, a corner drop from 18 in, then 2 s on a vibrating truck bed. A physics engine ([cannon-es](https://github.com/pmndrs/cannon-es)) simulates the carton and every item as rigid bodies.
 
-Each item breaks if its peak shock beats its **fragility rating**, the measure packaging engineers use: 40 G for fragile items, 115 G for everyday packaged goods. Peak shock uses the textbook model for a cushioned impact, G = Δv·ω/g: the item's change in speed in each impact (from the simulation) times the natural frequency of what cushions it.
+Each item is damaged if its peak shock beats its **fragility rating**, the measure packaging engineers use: 40 G for fragile items, 70 G for delicate ones, 115 G for everyday packaged goods. Peak shock uses the textbook model for a cushioned impact, G = Δv·ω/g: the item's change in speed in each impact (from the simulation) times the natural frequency of what cushions it. Bare board is stiff; an item's wrap plus the lining is softer, and softer the thicker it is.
 
-| Wine and glasses, 12 × 12 × 12 | No void fill | Air pillows |
+The page runs both packings of the order, each in its own carton, and you can watch either:
+
+| Wine and glasses | Bare, 12 × 12 × 12 | Protected, 24 × 18 × 18 |
 |---|---|---|
-| Wine glasses (fragile, 40 G) | 83–91 G, all 4 break | 16–21 G, all survive |
-| Wine bottles (fragile, 40 G) | 83–87 G, both break | 18–19 G, both survive |
-| Corkscrew (115 G) | 86 G, survives | 21 G, survives |
+| Wine glasses (fragile, 40 G) | 83–91 G, all 4 damaged | 20 G, all survive |
+| Wine bottles (fragile, 40 G) | 83–87 G, both damaged | 20 G, both survive |
+| Corkscrew (sturdy, 115 G) | 86 G, survives | 24 G, survives |
 
-Air pillows need room to work, so their effect scales with empty space and reaches full strength at 40% empty. That's the real tension: the EU cap pushes cartons fuller, while cushioning needs some space. A carton about 50–60% full gets both.
+The protected packing is simulated inside its lining: each item carries its own cushion stiffness and rating, and the filled space around it keeps it from moving. Every sample order survives the full sequence when protected; a test checks it.
 
 ## Carton lab
 
@@ -88,7 +114,7 @@ You can change the number of orders, generate a new order history, or change the
 
 ## Tests
 
-`npm test` runs 37 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
+`npm test` runs 49 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
 
 - every packing of 400 generated orders, with all three strategies, obeys every rule: no overlaps, nothing outside the carton, no item resized or tipped, 75% support, nothing on fragile items, no crushing, 50 lb limit
 - Search never needs a bigger carton than either simple strategy
@@ -96,6 +122,7 @@ You can change the number of orders, generate a new order history, or change the
 - split orders keep every item and respect the weight limit
 - the assortment optimizer matches brute force; more sizes never cost more; nothing beats the floor
 - order generation is repeatable from its seed
+- protection: each class's plan keeps the design drop under its rating; more fragile never means less cushion; protected items stay inside the lining without overlapping; only products count as filled space; protected glassware that breaks bare survives the drop test, and so does every sample order
 - drop test: bare glass breaks and cushioned glass survives; sturdy items survive what breaks glass; void fill lowers every item's peak; a completely full carton gets no benefit from fill; no item ever leaves the carton; results are deterministic
 
 ## Run it locally
@@ -104,7 +131,7 @@ You need [Node.js](https://nodejs.org) 22 or newer for the tests. The site is pl
 
 ```bash
 npm install              # installs the physics engine for the tests
-npm test                 # 37 tests
+npm test                 # 49 tests
 npm run benchmark        # reproduce the numbers above
 cd docs && python -m http.server 8000   # then open http://localhost:8000
 ```
@@ -114,12 +141,13 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 - **Made-up data.** Products, orders and prices are invented for illustration. Postage is a simple per-pound rate, not any carrier's rate card or zones.
 - **Rectangular items only**, aligned with the carton walls; soft goods don't compress.
 - **A heuristic, not a proof**, except where it says so: packing is NP-hard. When Search's carton is above the floor, a smaller one might still work.
-- **The drop test is a model, not a lab test.** Items are rigid boxes, void fill is modeled as cushioning and drag rather than individual pillows, and fragility ratings are typical values, not measured ones.
+- **The drop test is a model, not a lab test.** Items are rigid boxes; wrap, lining and fill are modeled as each item's cushion stiffness and as drag, not as individual bubbles and pillows; cushion stiffness and fragility ratings are typical values, not measured ones. Real packaging engineers use measured cushion curves and test to standards such as ISTA.
 - **The lab tests fits with the five sorting rules, not the full search**, to stay fast, so a few orders land in a slightly larger carton than the pack page would choose.
 
 ## Roadmap
 
 - [x] **Drop test:** physics simulation of drops and truck vibration, with fragility ratings and void fill
+- [x] **Protective packaging:** wrap, lining and fill planned per item from its fragility, packed at real thickness
 - [ ] **Packaging decision model:** a neural network, trained in PyTorch on simulated orders and drop tests, that predicts the right packaging and the damage risk; EU empty-space compliance in the lab
 - [ ] **Robot packing:** items arrive on a conveyor one at a time; a deep reinforcement learning agent places them, against the rules and against you
 - [ ] **Trailer loading:** pallets in a truck, loaded by delivery stop under axle weight limits
@@ -131,6 +159,7 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 docs/packer.js       packing engine: rules, strategies, search, split (no dependencies)
 docs/lab.js          order generator, cost model, p-median optimizer
 docs/lab-worker.js   runs the lab off the main thread
+docs/protection.js   protection planner: fragility classes, wrap, lining, protected packing
 docs/droptest.js     drop test physics and damage model (cannon-es)
 docs/drop-worker.js  runs the drop test off the main thread
 docs/viewer.js       3D carton viewer and drop playback (three.js)

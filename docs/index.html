@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3.0.0">
+<link rel="stylesheet" href="style.css?v=3.2.0">
 <style>
 /* The studio: a full-screen scene with the interface floating on it. */
 .stage{position:relative;height:max(700px,100vh);overflow:hidden;
@@ -58,6 +58,7 @@ details.add summary{cursor:pointer;font-weight:500;font-size:14px;color:var(--in
 .form{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
 .form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .form .full{grid-column:1 / -1}
+.form select{width:100%;background:#1a1e24;border:1px solid var(--line-2);border-radius:8px;padding:7px 8px;color:var(--ink);font-size:14px}
 .form input[type=text],.form input[type=number]{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line-2);border-radius:8px;padding:7px 8px;color:var(--ink);font-size:14.5px}
 .form .check{flex-direction:row;align-items:center;gap:8px;color:var(--ink-2);font-size:13.5px}
 .form .check input{width:16px;height:16px;accent-color:var(--accent)}
@@ -109,6 +110,13 @@ tr.win td:first-child{color:var(--accent)}
 .ok{color:var(--good)}
 .broke{color:var(--bad)}
 .table-scroll{overflow-x:auto}
+.protect-note{font-size:12.5px;color:var(--muted);margin:8px 0 14px;line-height:1.45}
+.cls{font:inherit;font-size:11.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;margin-left:6px;vertical-align:1px}
+.cls[data-c=delicate]{color:#E9C46A;border-color:rgba(233,196,106,.45)}
+.cls[data-c=fragile]{color:#F28B7D;border-color:rgba(242,139,125,.5)}
+.cls:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#plan-table td:last-child{color:var(--muted);font-size:13px;min-width:16em}
+small.muted{color:var(--muted);font-size:11.5px}
 .drop-note{font-size:13.5px;color:var(--muted);margin:14px 0 0;max-width:74em}
 .how ol{margin:12px 0 0;padding-left:20px;max-width:76em;columns:2;column-gap:44px;color:var(--ink-2)}
 .how li{margin:0 0 14px;break-inside:avoid}
@@ -175,7 +183,11 @@ tr.win td:first-child{color:var(--accent)}
             <label>Height, in<input type="number" name="h" min="0.1" step="0.25" inputmode="decimal"></label>
             <label>Weight, lb<input type="number" name="weight" min="0" step="0.1" inputmode="decimal"></label>
             <label class="check full"><input type="checkbox" name="upright"> This side up (can spin, can't tip over)</label>
-            <label class="check full"><input type="checkbox" name="fragile"> Fragile (nothing stacked on it)</label>
+            <label class="full">How fragile<select name="fragility">
+              <option value="sturdy">Sturdy: books, apparel, sealed goods</option>
+              <option value="delicate">Delicate: electronics, boxed ceramics</option>
+              <option value="fragile">Fragile: glass, framed art</option>
+            </select></label>
             <p class="error" id="form-error" role="alert"></p>
             <div class="full"><button class="btn" type="submit">Add item</button></div>
           </form>
@@ -200,6 +212,12 @@ tr.win td:first-child{color:var(--accent)}
       <p class="result-sub num" id="result-sub"></p>
       <p class="proof" id="proof"></p>
       <div class="label-foot">
+        <div class="k" id="protect-k">Packing</div>
+        <div class="seg" role="group" aria-labelledby="protect-k" id="protect">
+          <button type="button" data-p="1" aria-pressed="true">Protected</button>
+          <button type="button" data-p="0" aria-pressed="false">Bare</button>
+        </div>
+        <p class="protect-note" id="protect-note"></p>
         <div class="k" id="strategy-k">Packing strategy</div>
         <div class="seg" role="group" aria-labelledby="strategy-k" id="strategy">
           <button type="button" data-s="search" aria-pressed="true">Search</button>
@@ -224,17 +242,17 @@ tr.win td:first-child{color:var(--accent)}
       <div class="drop-head">
         <div>
           <h2 id="drop-h">Drop test</h2>
-          <p class="lede">Dropped flat from 30 in, on an edge from 24 in and on a corner from 18 in, then 2 s on a vibrating truck bed. An item breaks when its peak shock, in G, beats its fragility rating.</p>
+          <p class="lede">Both packings, dropped flat from 30 in, on an edge from 24 in and on a corner from 18 in, then 2 s on a vibrating truck bed. An item is damaged when its peak shock, in G, beats its fragility rating.</p>
         </div>
         <div class="seg" role="group" aria-label="Which drop test to watch" id="drop-mode">
-          <button type="button" data-fill="0" aria-pressed="true">No void fill</button>
-          <button type="button" data-fill="1" aria-pressed="false">With air pillows</button>
+          <button type="button" data-run="bare" aria-pressed="false">Bare</button>
+          <button type="button" data-run="prot" aria-pressed="true">Protected</button>
         </div>
       </div>
       <p class="drop-verdict" id="drop-verdict" aria-live="polite"></p>
       <div class="table-scroll">
         <table class="num">
-          <thead><tr><th>Item</th><th class="r">Survives up to</th><th class="r">Peak, no fill</th><th class="r">Peak, air pillows</th></tr></thead>
+          <thead><tr><th>Item</th><th class="r">Survives up to</th><th class="r" id="th-bare">Bare</th><th class="r" id="th-prot">Protected</th></tr></thead>
           <tbody id="drop-table"></tbody>
         </table>
       </div>
@@ -242,6 +260,17 @@ tr.win td:first-child{color:var(--accent)}
     </section>
 
     <div class="below">
+      <section class="sheet span2" id="plan-card">
+        <h2>Protection plan</h2>
+        <p class="lede" id="plan-lede"></p>
+        <div class="table-scroll">
+          <table class="num">
+            <thead><tr><th>Item</th><th>Fragility</th><th class="r">Own wrap</th><th class="r">Cushion to the wall</th><th class="r">Expected at 30 in</th><th>Why</th></tr></thead>
+            <tbody id="plan-table"></tbody>
+          </table>
+        </div>
+        <p class="drop-note" id="plan-note"></p>
+      </section>
       <section class="sheet">
         <h2>Strategies compared</h2>
         <p class="lede">The same order, packed three ways. Carriers bill the larger of the actual weight and the carton's dimensional weight (length × width × height ÷ 139).</p>
@@ -263,7 +292,8 @@ tr.win td:first-child{color:var(--accent)}
           <li><strong>Place each item in the lowest open corner.</strong> Each placed item opens new corners to its right, behind it and on top of it. An item goes in the lowest, then rear-most, then left-most corner where it fits, trying up to six orientations (two for this-side-up items).</li>
           <li><strong>Obey the packing rules.</strong> At least 75% of an item's base must rest on something, nothing goes on a fragile item, and nothing rests on an item under half its weight.</li>
           <li><strong>Search.</strong> Search tries five sorting rules first. If none fits a carton, it searches over hundreds of item orders with simulated annealing: swap or move items in the sequence, keep changes that pack more, and sometimes accept a worse order to escape dead ends.</li>
-          <li><strong>Drop test.</strong> A physics simulation (cannon-es) drops and shakes the packed carton. Each item's peak shock uses the standard cushioned-impact model, G = Δv·ω/g. Air pillows soften impacts and slow loose items, but they need room: they reach full effect only with 40% empty space.</li>
+          <li><strong>Protect by fragility.</strong> Each item gets its own wrap, and the group sits on a lining that cushions all six sides, following carrier guidance: wrap fragile items individually and keep about 2 in between contents and the box. Thicknesses come from the drop physics: an item's wrap plus the lining must keep a 30 in drop under its rating, with a 25% margin for anything breakable. What's left is filled so nothing shifts: air pillows around breakables, crumpled paper around sturdy goods. Items are packed at their wrapped sizes, so protection changes the carton.</li>
+          <li><strong>Drop test.</strong> A physics simulation (cannon-es) drops and shakes the packed carton. Each item's peak shock uses the standard cushioned-impact model, G = Δv·ω/g, where ω is the stiffness of whatever cushions that item: bare board, or its wrap plus the lining.</li>
           <li><strong>Split if it must.</strong> An order that no single carton can hold is split: fill the largest carton, shrink it to the smallest that still fits, and repeat.</li>
         </ol>
       </section>
@@ -272,6 +302,6 @@ tr.win td:first-child{color:var(--accent)}
   </div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script type="module" src="app.js?v=3.0.0"></script>
+<script type="module" src="app.js?v=3.2.0"></script>
 </body>
 </html>

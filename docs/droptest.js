@@ -20,13 +20,16 @@
 //  - Pillows need room to work: their effect scales with the carton's empty space and
 //    reaches full strength at FILL_ROOM (40%) empty. A carton packed 90% full has
 //    almost no room left for cushioning.
+//  - Protective packing (see protection.js) is simulated inside the wall lining: each item
+//    carries its own cushion frequency (its wrap plus the lining) and fragility rating, and
+//    the space around it is filled and blocked, so items barely move.
 
 const IN = 0.0254;       // meters per inch
 const LB = 0.45359237;   // kilograms per pound
 const G = 9.81;
 
 /** Fragility ratings in G: the peak deceleration an item survives. */
-export const FRAGILITY = { fragile: 40, normal: 115 };
+export const FRAGILITY = { fragile: 40, delicate: 70, normal: 115 };
 
 /** Cushion natural frequencies (rad/s): bare board and retail packaging vs. air pillows. */
 export const CUSHION = { bare: 180, fill: 60 };
@@ -44,10 +47,12 @@ export const SEQUENCE = [
 ];
 
 /**
- * Runs the test. carton: { l, w, h } in inches. placed: packed items (x, y, z, l, w, h, weight, fragile).
+ * Runs the test. carton: { l, w, h } in inches. placed: packed items (x, y, z, l, w, h, weight, fragile),
+ * optionally with their own cushion (omega) and fragility rating, as protection.js plans them.
+ * protectedPack: items are wrapped and blocked in, so the space around them is fully filled.
  * Returns per-item peak G and damage, plus recorded frames for playback.
  */
-export function runDropTest(CANNON, carton, placed, { voidFill = false, sequence = SEQUENCE, fps = 60, dt = 1 / 480 } = {}) {
+export function runDropTest(CANNON, carton, placed, { voidFill = false, protectedPack = false, sequence = SEQUENCE, fps = 60, dt = 1 / 480 } = {}) {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -G, 0) });
   world.allowSleep = false;
   world.solver.iterations = 20;
@@ -61,7 +66,7 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, sequence
   }));
   const itemVolume = placed.reduce((s, p) => s + p.l * p.w * p.h, 0);
   const emptyShare = 1 - itemVolume / (carton.l * carton.w * carton.h);
-  const effect = voidFill ? fillEffect(emptyShare) : 0;
+  const effect = protectedPack ? 1 : voidFill ? fillEffect(emptyShare) : 0;
   const itemContact = { friction: 0.4 + 0.2 * effect, restitution: 0.2 - 0.15 * effect };
   const omega = CUSHION.bare - (CUSHION.bare - CUSHION.fill) * effect;
   const damping = 0.01 + 0.84 * effect;
@@ -97,7 +102,7 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, sequence
     b.addShape(new CANNON.Box(new CANNON.Vec3((p.l / 2) * IN * shrink, (p.h / 2) * IN * shrink, (p.w / 2) * IN * shrink)));
     b.position.set((p.x + p.l / 2) * IN - L / 2, (p.z + p.h / 2) * IN - H / 2, (p.y + p.w / 2) * IN - W / 2);
     world.addBody(b);
-    return { body: b, p, peak: 0, history: [], start: null };
+    return { body: b, p, omega: p.omega ?? omega, peak: 0, history: [], start: null };
   });
 
   // Keep the items' poses relative to the carton while the carton is lifted and turned.
@@ -155,7 +160,7 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, sequence
         const [ox, oy, oz] = it.history.shift();
         // Speed change over the window, minus what gravity alone accounts for.
         const dv = Math.max(0, Math.hypot(v.x - ox, v.y - oy, v.z - oz) - G * windowSteps * dt);
-        const g = (dv * omega) / G;
+        const g = (dv * it.omega) / G;
         if (g > it.peak) { it.peak = g; it.peakPhase = phaseIndex; }
         it.phasePeak[phaseIndex] = Math.max(it.phasePeak[phaseIndex] || 0, g);
       }
@@ -195,9 +200,9 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, sequence
   });
 
   const result = items.map((it) => {
-    const rating = it.p.fragile ? FRAGILITY.fragile : FRAGILITY.normal;
+    const rating = it.p.rating ?? (it.p.fragile ? FRAGILITY.fragile : FRAGILITY.normal);
     return {
-      uid: it.p.uid, line: it.p.line, name: it.p.name, fragile: !!it.p.fragile,
+      uid: it.p.uid, line: it.p.line, name: it.p.name, fragile: !!it.p.fragile, cls: it.p.cls, wrap: it.p.wrap ?? 0, omega: it.omega,
       peakG: it.peak, rating, damaged: it.peak > rating, worstPhase: sequence[it.peakPhase]?.label,
       phasePeaks: it.phasePeak,
     };
@@ -207,6 +212,6 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, sequence
     damaged: result.filter((r) => r.damaged).length,
     survived: result.every((r) => !r.damaged),
     worstMargin: Math.max(...result.map((r) => r.peakG / r.rating)),
-    phases, frames, fps, voidFill, emptyShare, cushioning: effect,
+    phases, frames, fps, voidFill, protectedPack, emptyShare, cushioning: effect,
   };
 }

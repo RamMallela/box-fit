@@ -325,18 +325,132 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
 
   const geoCache = new Map();
   function itemMesh(p, c) {
-    const k = `${p.l},${p.h},${p.w}`;
-    if (!geoCache.has(k)) geoCache.set(k, new THREE.BoxGeometry(p.l, p.h, p.w));
+    // A wrapped item: the product at its own size, inside a translucent shell of bubble wrap.
+    const t = p.wrap || 0;
+    const core = { l: p.l - 2 * t, w: p.w - 2 * t, h: p.h - 2 * t };
+    const k = `${core.l},${core.h},${core.w}`;
+    if (!geoCache.has(k)) geoCache.set(k, new THREE.BoxGeometry(core.l, core.h, core.w));
     // Faces of BoxGeometry: +x, -x, +y, -y, +z, -z. Box axes: x = length, y = height, z = width.
     const side = (w, h) => faceTexture(p, w, h, "side");
-    const mats = [side(p.w, p.h), side(p.w, p.h), faceTexture(p, p.l, p.w, "top"), faceTexture(p, p.l, p.w, "top"), side(p.l, p.h), side(p.l, p.h)];
+    const mats = [side(core.w, core.h), side(core.w, core.h), faceTexture(p, core.l, core.w, "top"), faceTexture(p, core.l, core.w, "top"), side(core.l, core.h), side(core.l, core.h)];
     const mesh = new THREE.Mesh(geoCache.get(k), mats);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    if (t > 0) mesh.add(wrapShell(p.l, p.h, p.w, t));
     mesh.userData = { item: p, rest: new THREE.Vector3(p.x + p.l / 2 - c.l / 2, p.z + p.h / 2, p.y + p.w / 2 - c.w / 2) };
     mesh.position.copy(mesh.userData.rest);
     return mesh;
   }
+
+  /* ---------- Protective packaging ---------- */
+
+  // Bubble cushioning: a clear film with rows of air cells, drawn once and tiled.
+  const bubbleTex = (() => {
+    const s = 128, cv = Object.assign(document.createElement("canvas"), { width: s, height: s }), g = cv.getContext("2d");
+    g.fillStyle = "#bcd2e4"; g.fillRect(0, 0, s, s);
+    const r = 11, dx = 32, dy = 28;
+    for (let row = -1; row * dy < s + dy; row++) {
+      for (let col = -1; col * dx < s + dx; col++) {
+        const x = col * dx + (row % 2 ? dx / 2 : 0), y = row * dy;
+        const grd = g.createRadialGradient(x - r * 0.35, y - r * 0.4, 1, x, y, r);
+        grd.addColorStop(0, "rgba(255,255,255,.95)"); grd.addColorStop(0.45, "rgba(236,244,250,.6)"); grd.addColorStop(1, "rgba(150,175,195,.55)");
+        g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      }
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = maxAniso;
+    return t;
+  })();
+  const bubbleMats = new Map();
+  // One material per tiling density, so bubbles stay about 1/2 in across on any size of wrap.
+  function bubbleMat(repeatX, repeatY, opacity = 0.55) {
+    const k = `${repeatX.toFixed(1)}x${repeatY.toFixed(1)}|${opacity}`;
+    if (!bubbleMats.has(k)) {
+      const map = bubbleTex.clone();
+      map.needsUpdate = true;
+      map.repeat.set(repeatX, repeatY);
+      bubbleMats.set(k, new THREE.MeshStandardMaterial({ map, color: 0xffffff, roughness: 0.22, metalness: 0, transparent: true, opacity, depthWrite: false }));
+    }
+    return bubbleMats.get(k);
+  }
+  const BUBBLE_IN = 2; // inches per texture tile (4 cells across)
+
+  // A box with rounded edges: wrap is soft, so its corners round over.
+  function roundedBox(l, h, w, r, seg = 4) {
+    const g = new THREE.BoxGeometry(l, h, w, seg, seg, seg);
+    const pos = g.attributes.position, v = new THREE.Vector3(), inner = new THREE.Vector3(l / 2 - r, h / 2 - r, w / 2 - r);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const c = new THREE.Vector3(Math.max(-inner.x, Math.min(inner.x, v.x)), Math.max(-inner.y, Math.min(inner.y, v.y)), Math.max(-inner.z, Math.min(inner.z, v.z)));
+      const d = v.clone().sub(c);
+      if (d.lengthSq() > 1e-9) v.copy(c.add(d.setLength(r)));
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+  function wrapShell(l, h, w, t) {
+    const r = Math.min(t * 0.9, Math.min(l, h, w) / 2 - 0.01);
+    const m = (a, b) => bubbleMat(a / BUBBLE_IN, b / BUBBLE_IN);
+    // Faces: +x, -x, +y, -y, +z, -z.
+    const mats = [m(w, h), m(w, h), m(l, w), m(l, w), m(l, h), m(l, h)];
+    const shell = new THREE.Mesh(roundedBox(l * 0.995, h * 0.995, w * 0.995, r), mats);
+    shell.renderOrder = 4;
+    shell.raycast = () => {};
+    return shell;
+  }
+
+  /**
+   * The lining: cushioning on the floor and walls of the carton, d inches thick. Walls on the
+   * camera's side hide like the flaps, so you see into the carton. (The top layer goes in at
+   * sealing time, so an open carton doesn't show it.)
+   */
+  function liningGroup(c, d) {
+    const g = new THREE.Group();
+    const slab = (l, h, w, x, y, z, normal, opacity) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(l, h, w), [
+        bubbleMat(w / BUBBLE_IN, h / BUBBLE_IN, opacity), bubbleMat(w / BUBBLE_IN, h / BUBBLE_IN, opacity),
+        bubbleMat(l / BUBBLE_IN, w / BUBBLE_IN, opacity), bubbleMat(l / BUBBLE_IN, w / BUBBLE_IN, opacity),
+        bubbleMat(l / BUBBLE_IN, h / BUBBLE_IN, opacity), bubbleMat(l / BUBBLE_IN, h / BUBBLE_IN, opacity)]);
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      m.renderOrder = 3;
+      if (normal) { m.userData.normal = new THREE.Vector3(...normal); flaps.push(m); }
+      g.add(m);
+    };
+    const e = 0.04; // stay just inside the board
+    slab(c.l - e, d, c.w - e, 0, d / 2, 0, null, 0.7);
+    const H = c.h - d;
+    slab(d, H, c.w - 2 * d - e, -c.l / 2 + d / 2, d + H / 2, 0, [-1, 0, 0], 0.55);
+    slab(d, H, c.w - 2 * d - e, c.l / 2 - d / 2, d + H / 2, 0, [1, 0, 0], 0.55);
+    slab(c.l - e, H, d, 0, d + H / 2, -c.w / 2 + d / 2, [0, 0, -1], 0.55);
+    slab(c.l - e, H, d, 0, d + H / 2, c.w / 2 - d / 2, [0, 0, 1], 0.55);
+    return g;
+  }
+
+  // Crumpled kraft paper: a lumpy ball with a creased, matte surface.
+  const paperGeos = [0, 1, 2].map((n) => {
+    const g = new THREE.IcosahedronGeometry(0.5, 2);
+    const pos = g.attributes.position, v = new THREE.Vector3();
+    let seed = 97 + n * 1013;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const bumps = Array.from({ length: 9 }, () => [new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(), 0.1 + rnd() * 0.16]);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const dir = v.clone().normalize();
+      let k = 1;
+      for (const [b, a] of bumps) k -= a * Math.pow(Math.max(0, dir.dot(b)), 6);
+      v.multiplyScalar(k);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+  paperGeos.forEach((g) => g.computeVertexNormals());
+  // Drawn see-through, so the goods stay visible behind the fill.
+  const paperMat = new THREE.MeshStandardMaterial({ map: kraft, color: 0xd9b88e, roughness: 1, flatShading: true, transparent: true, opacity: 0.5, depthWrite: false });
 
   function cogMarker(c, cog) {
     const g = new THREE.Group();
@@ -356,6 +470,104 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     line.renderOrder = 10;
     g.add(ball, ring, line);
     g.visible = false;
+    return g;
+  }
+
+  /* ---------- Air pillows ---------- */
+
+  // Inflated film cushions: translucent, slightly glossy, a little lumpy.
+  const pillowGeo = (() => {
+    // A superellipsoid: boxy in plan, rounded in section, like an inflated film pillow.
+    const g = new THREE.SphereGeometry(0.5, 28, 16);
+    const pos = g.attributes.position, v = new THREE.Vector3();
+    const shape = (c, e) => Math.sign(c) * Math.pow(Math.abs(c), e);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).multiplyScalar(2); // unit sphere
+      const x = shape(v.x, 0.35), z = shape(v.z, 0.45), y = shape(v.y, 0.8);
+      // A welded seam runs around the ends: pinch slightly toward the long ends.
+      const seam = 1 - 0.18 * Math.pow(Math.abs(x), 8);
+      pos.setXYZ(i, x * 0.5, y * 0.5 * seam, z * 0.5 * seam);
+    }
+    g.computeVertexNormals();
+    return g;
+  })();
+  const pillowMat = new THREE.MeshStandardMaterial({ color: 0xeef4fa, roughness: 0.18, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false });
+
+  /**
+   * Fills a carton's empty space, in carton-local coordinates (origin at the carton's floor center).
+   * kind: "pillows" (air pillows, around breakables) or "paper" (crumpled kraft paper, around sturdy goods).
+   * inset: the lining thickness; fill goes inside it. The fill is illustrative: the simulation
+   * models it as cushioning and drag.
+   */
+  function voidFill(c, placed, kind = "pillows", inset = 0) {
+    const g = new THREE.Group();
+    const L = c.l - 2 * inset, W = c.w - 2 * inset, Hh = c.h - 2 * inset;
+    const paper = kind === "paper";
+    // A typical pillow is about 8 x 4 x 2.5 in; smaller spaces get smaller pillows. Paper wads are about 3 in.
+    const pl = paper ? Math.max(1.6, Math.min(3, Math.min(L, W) / 3)) : Math.max(2.4, Math.min(8, Math.min(L, W) / 2));
+    const pw = paper ? pl : pl / 2, ph = paper ? pl * 0.8 : Math.max(1, pw * 0.62);
+    const max = paper ? 420 : 360;
+    const margin = 0.15;
+    const blocked = (x0, y0, z0, x1, y1, z1) => placed.some((p) =>
+      x0 < p.x + p.l + margin && p.x - margin < x1 && y0 < p.y + p.w + margin && p.y - margin < y1 && z0 < p.z + p.h + margin && p.z - margin < z1);
+    let seed = Math.round(c.l * 31 + c.w * 17 + c.h * 7);
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let count = 0;
+    // The fill comes up to the top of the goods (and a little past), as packers fill before closing.
+    const top = Math.min(Hh, Math.max(ph, ...placed.map((p) => p.z + p.h - inset)) + ph * 0.5);
+    for (let layer = 0, z = 0; z + ph * 0.6 <= top + 1e-6 && count < max; layer++, z += ph) {
+      const turned = layer % 2 === 1; // alternate the direction each layer, as packers do
+      const a = turned ? pw : pl, b = turned ? pl : pw;
+      const nx = Math.floor(L / a + 1e-6), ny = Math.floor(W / b + 1e-6);
+      // Spread the cells to the walls, so no strip of floor shows bare.
+      const sa = L / nx, sb = W / ny;
+      for (let i = 0; i < nx && count < max; i++) {
+        for (let j = 0; j < ny && count < max; j++) cell(inset + i * sa, inset + j * sb, inset + z, sa, sb, ph, 0);
+      }
+    }
+    // Packers fill around the goods with smaller cushions: split a blocked cell into eighths, twice.
+    function cell(x, y, zz, a, b, h, depth) {
+      if (count >= max || zz + h * 0.5 > inset + top + 1e-6) return;
+      if (!blocked(x, y, zz, x + a, y + b, zz + h)) { put(x, y, zz, a, b, h); return; }
+      if (depth >= 2 || Math.min(a, b) / 2 < 0.9 || h / 2 < 0.6) return;
+      for (const [dx, dy, dz] of [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]]) {
+        cell(x + dx * a / 2, y + dy * b / 2, zz + dz * h / 2, a / 2, b / 2, h / 2, depth + 1);
+      }
+    }
+    function put(x, y, zz, a, b, h) {
+      let m;
+      if (paper) {
+        m = new THREE.Mesh(paperGeos[count % 3], paperMat);
+        const s0 = 1.05 + rnd() * 0.25;
+        m.scale.set(a * s0, h * (1.1 + rnd() * 0.2), b * s0);
+        m.rotation.set(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28);
+        m.renderOrder = 5;
+      } else {
+        m = new THREE.Mesh(pillowGeo, pillowMat);
+        // The pillow's long axis is x: lay it along the longer side of its space.
+        const along = a >= b;
+        m.scale.set((along ? a : b) * 1.02, h * 1.12, (along ? b : a) * 1.02); // neighbours press slightly into each other
+        m.rotation.y = (along ? 0 : Math.PI / 2) + (rnd() - 0.5) * 0.25;
+        m.rotation.z = (rnd() - 0.5) * 0.12;
+        m.renderOrder = 5;
+      }
+      m.receiveShadow = true;
+      m.position.set(x + a / 2 - c.l / 2, zz + h / 2, y + b / 2 - c.w / 2);
+      m.raycast = () => {};
+      g.add(m);
+      count++;
+    }
+    g.userData.count = count;
+    return g;
+  }
+
+  /** Lining and void fill for a protected packing, in carton-local coordinates. */
+  function packaging(c, placed, protection) {
+    const g = new THREE.Group();
+    const fill = voidFill(c, placed, protection.fill, protection.lining);
+    if (protection.lining > 0) g.add(liningGroup(c, protection.lining));
+    g.add(fill);
+    g.userData.fill = fill;
     return g;
   }
 
@@ -423,9 +635,10 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     const width = shipments.reduce((s, x) => s + x.carton.l, 0) + gap * (shipments.length - 1);
     let x = -width / 2;
     let maxH = 0, maxW = 0;
-    for (const { carton: c, placed, cog } of shipments) {
+    for (const { carton: c, placed, cog, protection } of shipments) {
       const g = cartonGroup(c);
       g.add(stagingTape(c.l, c.w));
+      if (protection) { g.userData.pack = packaging(c, placed, protection); g.add(g.userData.pack); }
       g.position.x = x + c.l / 2;
       for (const p of placed) {
         const m = itemMesh(p, c);
@@ -459,7 +672,11 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
 
   function showCount(n) {
     meshes.forEach((m, i) => { m.visible = i < n; m.position.copy(m.userData.rest); });
-    for (const g of groups) if (g.userData.cog) g.userData.cog.visible = n === meshes.length;
+    for (const g of groups) {
+      if (g.userData.cog) g.userData.cog.visible = n === meshes.length;
+      // Void fill goes in last, once every item is in place.
+      if (g.userData.pack) g.userData.pack.userData.fill.visible = n === meshes.length;
+    }
     onStep?.(n, meshes.length);
     draw();
   }
@@ -471,7 +688,10 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     if (reducedMotion) { showCount(meshes.length); return; }
     const start = performance.now(), gap = Math.min(170, 2400 / meshes.length), fall = 340;
     const lift = Math.max(...last.map((s) => s.carton.h)) * 1.1;
-    for (const g of groups) if (g.userData.cog) g.userData.cog.visible = false;
+    for (const g of groups) {
+      if (g.userData.cog) g.userData.cog.visible = false;
+      if (g.userData.pack) g.userData.pack.userData.fill.visible = false;
+    }
     const tick = (now) => {
       const t = now - start;
       let shown = 0;
@@ -497,7 +717,7 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
    * Plays back a drop test: the carton and items move as recorded by the physics simulation.
    * result: from runDropTest. Calls onPhase(label) as phases change; resolves when done.
    */
-  function playDrop(carton, placed, result, { speed = 0.6, onPhase } = {}) {
+  function playDrop(carton, placed, result, { speed = 0.6, onPhase, protection = null } = {}) {
     stop();
     stopIdle();
     clear();
@@ -506,6 +726,9 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     const span = Math.max(carton.l, carton.w, carton.h);
     scene.add(stagingTape(span * 1.3, span * 1.3));
     const box = cartonGroup(carton);
+    // A protected packing shows its lining and fill. They ride with the carton.
+    if (protection) box.add(packaging(carton, placed, protection));
+    else if (result.voidFill) box.add(voidFill(carton, placed, "pillows"));
     box.children.forEach((c) => (c.position.y -= carton.h / 2)); // center the carton on its body origin
     scene.add(box);
     const byUid = new Map(placed.map((p) => [p.uid, p]));
