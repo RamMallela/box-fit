@@ -28,6 +28,7 @@
 .title p{margin:10px 0 0;color:var(--ink-2);font-size:15px;max-width:32em}
 .panel{position:absolute;top:78px;width:330px;z-index:2}
 .dock{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;z-index:3;padding:8px 10px 8px 12px;border-radius:999px}
+#caption{max-width:min(560px,calc(100% - 40px))}
 
 /* Score panel */
 .panel .seg{display:flex;margin:14px 16px 0}
@@ -39,6 +40,8 @@
 .score .v{font-size:40px;font-weight:300;font-stretch:118%;line-height:1.05;margin-top:2px}
 .score .s{font-size:12.5px;color:var(--muted);margin-top:4px}
 .score.lead .v{color:var(--accent)}
+.score .e{font-size:12px;color:var(--ink-2);margin-top:6px;min-height:2.6em;line-height:1.3}
+.score .e.out{color:var(--bad)}
 .row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:11px 18px;border-top:1px solid var(--line);font-size:13.5px}
 .row .k{color:var(--muted)}
 .row select{background:#1a1e24;border:1px solid var(--line-2);border-radius:8px;color:var(--ink);padding:5px 8px;font:inherit;font-size:13.5px}
@@ -129,8 +132,8 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 30px}
         <button type="button" data-m="play" aria-pressed="false">Your turn</button>
       </div>
       <div class="scores">
-        <div class="score lead"><div class="k" id="a-label">Learned policy</div><div class="v num" id="a-fill">0%</div><div class="s num" id="a-sub">carton filled</div></div>
-        <div class="score"><div class="k" id="b-label">Best fit</div><div class="v num" id="b-fill">0%</div><div class="s num" id="b-sub">carton filled</div></div>
+        <div class="score lead"><div class="k" id="a-label">Learned policy</div><div class="v num" id="a-fill">0%</div><div class="s num" id="a-sub">carton filled</div><div class="e" id="a-event" aria-live="polite"></div></div>
+        <div class="score"><div class="k" id="b-label">Best fit</div><div class="v num" id="b-fill">0%</div><div class="s num" id="b-sub">carton filled</div><div class="e" id="b-event" aria-live="polite"></div></div>
       </div>
       <div class="row" id="vs-row"><label class="k" for="vs">Against</label>
         <select id="vs"><option value="bestfit">Best fit (heightmap)</option><option value="lowest">Lowest first</option></select></div>
@@ -146,7 +149,7 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 30px}
         <div class="grid-tools"><span>Click to place. R turns it.</span><button class="btn-quiet" type="button" id="rotate">Turn</button></div>
         <div class="grid-msg num" id="grid-msg" aria-live="polite"></div>
       </div>
-      <p class="note" id="panel-note">Each placement must sit on at least 75% support, keep this-side-up items upright, and put nothing on top of fragile items. Items with no legal spot are diverted.</p>
+      <p class="note" id="panel-note">Each placement must sit on at least 75% support, keep this-side-up items upright, and put nothing on top of fragile items. Each side packs its own carton, so an item can fit in one and have no legal spot left in the other: it's diverted from that one.</p>
     </aside>
 
     <aside class="feed glass edge-l" aria-labelledby="feed-h">

@@ -38,13 +38,30 @@ function showFeed(items, t, diverted) {
   $("#f-step").textContent = `Item ${Math.min(t + 1, items.length)} of ${items.length}`;
   $("#f-div").textContent = diverted ? `${diverted} diverted` : "";
 }
-function showScores(a, b, aLabel, bLabel) {
+function showScores(a, b, aLabel, bLabel, divA = 0, divB = 0) {
   $("#a-label").textContent = aLabel;
   $("#b-label").textContent = bLabel;
   $("#a-fill").textContent = pct(utilization(a));
   $("#b-fill").textContent = pct(utilization(b));
-  $("#a-sub").textContent = `${a.placed.length} items packed`;
-  $("#b-sub").textContent = `${b.placed.length} items packed`;
+  $("#a-sub").textContent = `${a.placed.length} packed, ${divA} diverted`;
+  $("#b-sub").textContent = `${b.placed.length} packed, ${divB} diverted`;
+}
+/** What just happened to the current item in each carton. Each policy packs its own carton, so they can differ. */
+function showEvent(which, item, c) {
+  const el = $(which === "a" ? "#a-event" : "#b-event");
+  if (!item) { el.textContent = ""; el.className = "e"; return; }
+  el.textContent = c ? `${item.name}: packed` : `${item.name}: no legal spot left, diverted`;
+  el.className = c ? "e" : "e out";
+}
+/** Items one side packed and the other had to divert. */
+function differences(stepsA, stepsB, labelA, labelB) {
+  const onlyA = [], onlyB = [];
+  stepsA.forEach((a, t) => { const b = stepsB[t]; if (a && !b) onlyA.push(a.name); if (!a && b) onlyB.push(b.name); });
+  const list = (xs) => { const u = [...new Set(xs)]; return u.slice(0, 3).join(", ") + (u.length > 3 ? `, and ${u.length - 3} more` : ""); };
+  const parts = [];
+  if (onlyA.length) parts.push(`${labelA} packed ${onlyA.length} item${onlyA.length > 1 ? "s" : ""} that ${labelB.toLowerCase()} had to divert (${list(onlyA)})`);
+  if (onlyB.length) parts.push(`${labelB} packed ${onlyB.length} that ${labelA.toLowerCase()} diverted (${list(onlyB)})`);
+  return parts.length ? ` ${parts.join("; ")}.` : "";
 }
 function caption(html) {
   const el = $("#caption");
@@ -66,8 +83,10 @@ async function watch() {
   const A = newState(), B = newState();
   const heur = HEURISTICS[state.vs];
   const cell = viewer.live([BIN, BIN], { robot: true, labels: [state.policy.label, heur.label] });
-  let divA = 0;
+  let divA = 0, divB = 0;
+  const stepsA = [], stepsB = [];
   showScores(A, B, state.policy.label, heur.label);
+  showEvent("a", null); showEvent("b", null);
   caption(null);
   for (let t = 0; t < items.length && alive(); t++) {
     showFeed(items, t, divA);
@@ -80,9 +99,12 @@ async function watch() {
     if (pa) { place(A, items[t], pa); jobs.push(cell.place(0, asPlaced(items[t], pa), { speed: state.speed })); }
     else { divA++; jobs.push(cell.divert({ speed: state.speed })); }
     if (pb) { place(B, items[t], pb); jobs.push(cell.place(1, asPlaced(items[t], pb), { speed: state.speed * 1.6 })); }
+    else divB++;
+    stepsA.push(pa ? items[t] : null); stepsB.push(pb ? items[t] : null);
+    showEvent("a", items[t], pa); showEvent("b", items[t], pb);
     await Promise.all(jobs);
     if (!alive()) return;
-    showScores(A, B, state.policy.label, heur.label);
+    showScores(A, B, state.policy.label, heur.label, divA, divB);
     if (state.speed >= 12) await wait(10);
   }
   if (!alive()) return;
@@ -91,12 +113,13 @@ async function watch() {
   $("#go").textContent = "Replay";
   const d = utilization(A) - utilization(B);
   caption(`<strong>${state.policy.label}: ${pct(utilization(A))}</strong> against ${heur.label.toLowerCase()} ${pct(utilization(B))}` +
-    (Math.abs(d) < 0.005 ? ", a tie on this conveyor." : d > 0 ? `, ${(d * 100).toFixed(0)} points fuller.` : `. The heuristic wins this one by ${(-d * 100).toFixed(0)} points; over 500 conveyors the learned policy averages higher.`));
+    (Math.abs(d) < 0.005 ? ", a tie on this conveyor." : d > 0 ? `, ${(d * 100).toFixed(0)} points fuller.` : `. The heuristic wins this one by ${(-d * 100).toFixed(0)} points; over 500 conveyors the learned policy averages higher.`) +
+    differences(stepsA, stepsB, state.policy.label, heur.label));
 }
 
 /* ---------- Your turn: pack the same conveyor as the learned policy ---------- */
 
-const game = { items: null, t: 0, you: null, ai: null, cell: null, rot: 0, cands: [], aiCands: null, hover: null, busy: false, div: 0 };
+const game = { items: null, t: 0, you: null, ai: null, cell: null, rot: 0, cands: [], aiCands: null, hover: null, busy: false, div: 0, aiDiv: 0 };
 const grid = $("#grid"), g2 = grid.getContext("2d");
 const CELL = grid.width / BIN.l;
 grid.height = Math.round(CELL * BIN.w);
@@ -106,7 +129,8 @@ function startGame() {
   state.playing = true;
   $("#done").hidden = true;
   game.items = sequence(state.seed);
-  game.t = 0; game.div = 0; game.rot = 0; game.busy = false; game.hover = null;
+  game.t = 0; game.div = 0; game.aiDiv = 0; game.rot = 0; game.busy = false; game.hover = null;
+  showEvent("a", null); showEvent("b", null);
   game.you = newState(); game.ai = newState();
   game.cell = viewer.live([BIN, BIN], { labels: ["You", state.policy.label] });
   game.run = run;
@@ -151,11 +175,12 @@ function nextTurn() {
     game.cands = candidates(game.you, it, items[game.t + 1] ?? null);
     if (game.cands.length) break;
     game.div++;
+    showEvent("a", items[game.t], null);
     aiStep();
     game.t++;
   }
   showFeed(items, game.t, game.div);
-  showScores(game.you, game.ai, "You", state.policy.label);
+  showScores(game.you, game.ai, "You", state.policy.label, game.div, game.aiDiv);
   if (game.t >= items.length) return finishGame();
   const it = items[game.t];
   if (it.a === it.b) game.rot = 0;
@@ -168,8 +193,9 @@ function nextTurn() {
 function aiStep() {
   const it = game.items[game.t];
   const ca = candidates(game.ai, it, game.items[game.t + 1] ?? null);
-  if (!ca.length) return null;
+  if (!ca.length) { game.aiDiv++; showEvent("b", it, null); return null; }
   const c = ca[state.policy.pick(ca)];
+  showEvent("b", it, c);
   place(game.ai, it, c);
   return game.cell.place(1, asPlaced(it, c), { speed: 1.5 });
 }
@@ -198,6 +224,7 @@ async function drop() {
   game.busy = true;
   const it = game.items[game.t];
   place(game.you, it, hv.c);
+  showEvent("a", it, hv.c);
   game.cell.ghost(0, null);
   const run = game.run;
   await Promise.all([game.cell.place(0, asPlaced(it, hv.c), { speed: 1.5 }), aiStep()]);
@@ -214,7 +241,7 @@ function finishGame() {
   const heur = state.report?.results;
   const bf = heur?.["Best fit"]?.mean;
   $("#done-h").textContent = you > ai + 0.004 ? `You beat it: ${pct(you)} to ${pct(ai)}.` : Math.abs(you - ai) <= 0.004 ? `A tie at ${pct(you)}.` : `The robot wins, ${pct(ai)} to ${pct(you)}.`;
-  $("#done-p").textContent = `You packed ${game.you.placed.length} items and the learned policy ${game.ai.placed.length}, from the same ${game.items.length}-item conveyor.` +
+  $("#done-p").textContent = `You packed ${game.you.placed.length} items and diverted ${game.div}; the learned policy packed ${game.ai.placed.length} and diverted ${game.aiDiv}, from the same ${game.items.length}-item conveyor.` +
     (bf ? ` For scale: over 500 conveyors, the best-fit heuristic averages ${pct(bf)} and the learned policy ${pct(heur["Learned policy (PPO)"].mean)}.` : "");
   $("#done").hidden = false;
   caption(null);
@@ -251,6 +278,7 @@ function idleScene() {
   cell.queue(items);
   const A = newState(), B = newState();
   showScores(A, B, state.policy.label, HEURISTICS[state.vs].label);
+  showEvent("a", null); showEvent("b", null);
   showFeed(items, 0, 0);
   caption("Press Start to watch the learned policy pack this conveyor against " + HEURISTICS[state.vs].label.toLowerCase() + ".");
 }

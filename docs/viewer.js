@@ -922,16 +922,22 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     };
     const api = {
       cartonAt: (k) => gs[k],
+      /** Items drawn in carton k (not counting the belt). */
+      count: (k) => gs[k].children.filter((m) => m.userData?.item && !m.userData.belt).length,
+      /** Items waiting on the belt. */
+      onBelt: () => g0?.children.filter((m) => m.userData.belt).length ?? 0,
       /** Shows the upcoming items on the belt; the first is at the pickup point. */
       queue(items) {
         if (!robot) return;
-        for (const m of queueMeshes) g0.remove(m);
+        // Clear every item on the belt, not just the ones still listed, so nothing is ever left behind.
+        for (const m of g0.children.filter((x) => x.userData.belt)) g0.remove(m);
         queueMeshes = items.slice(0, 4).map((it, i) => {
           const p = { ...it, x: 0, y: 0, z: 0, l: it.a, w: it.b, h: it.h, line: it.id };
           const m = meshFor(c0, p);
           // Queue upstream along the belt, spaced by the items' lengths.
           m.position.set(rig.pickX - i * 9, rig.beltY + it.h / 2, 0);
           m.userData.rest = m.position.clone();
+          m.userData.belt = true;
           g0.add(m);
           return m;
         });
@@ -983,6 +989,7 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
         if (!robot || !queueMeshes.length) return;
         const m = queueMeshes.shift();
         const a = m.position.clone();
+        m.userData.belt = false;
         await tween(420 / speed, (t) => { m.position.set(a.x, a.y - 14 * t * t, a.z + 9 * t); m.rotation.x = t * 0.9; });
         g0.remove(m);
         draw();
