@@ -564,7 +564,7 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
   /** Lining and void fill for a protected packing, in carton-local coordinates. */
   function packaging(c, placed, protection) {
     const g = new THREE.Group();
-    const fill = voidFill(c, placed, protection.fill, protection.lining);
+    const fill = protection.fill === "none" ? new THREE.Group() : voidFill(c, placed, protection.fill, protection.lining);
     if (protection.lining > 0) g.add(liningGroup(c, protection.lining));
     g.add(fill);
     g.userData.fill = fill;

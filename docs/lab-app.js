@@ -1,5 +1,5 @@
-import { generateOrders, packForDisplay, CANDIDATES, CATALOG, PRICES } from "./lab.js?v=3.2.1";
-import { createViewer } from "./viewer.js?v=3.2.1";
+import { generateOrders, packForDisplay, CANDIDATES, CATALOG, PRICES } from "./lab.js?v=3.3.0";
+import { createViewer } from "./viewer.js?v=3.3.0";
 
 const $ = (s) => document.querySelector(s);
 const money = (x) => `$${x.toFixed(2)}`;
@@ -7,12 +7,12 @@ const pct = (x, d = 0) => `${(x * 100).toFixed(d)}%`;
 const int = (x) => Math.round(x).toLocaleString("en-US");
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-const state = { n: 10000, seed: 2026, prices: { ...PRICES }, k: 8, result: null, orders: null, example: null, running: false };
+const state = { n: 10000, seed: 2026, prices: { ...PRICES }, comply: false, k: 8, result: null, orders: null, example: null, running: false };
 $("#sku-count").textContent = CATALOG.length;
 
 /* ---------- Worker ---------- */
 
-const worker = new Worker(new URL("./lab-worker.js?v=3.2.1", import.meta.url), { type: "module" });
+const worker = new Worker(new URL("./lab-worker.js?v=3.3.0", import.meta.url), { type: "module" });
 worker.onmessage = ({ data }) => {
   if (data.type === "progress") {
     $("#progress i").style.width = `${Math.round(data.p * 100)}%`;
@@ -40,11 +40,11 @@ function run() {
   setBusy(true);
   $("#progress").style.visibility = "visible";
   $("#progress i").style.width = "0";
-  worker.postMessage({ type: "run", n: state.n, seed: state.seed, prices: state.prices });
+  worker.postMessage({ type: "run", n: state.n, seed: state.seed, prices: state.prices, comply: state.comply });
 }
 
 function setBusy(b) {
-  document.querySelectorAll("#n-seg button, #reseed, #prices button").forEach((x) => (x.disabled = b));
+  document.querySelectorAll("#n-seg button, #reseed, #prices button, #comply").forEach((x) => (x.disabled = b));
 }
 
 $("#n-seg").addEventListener("click", (e) => {
@@ -69,7 +69,15 @@ form.addEventListener("submit", (e) => {
   state.running = true;
   setBusy(true);
   $("#status").textContent = "Repricing…";
-  worker.postMessage({ type: "reprice", prices: state.prices });
+  worker.postMessage({ type: "reprice", prices: state.prices, comply: state.comply });
+});
+$("#comply").addEventListener("change", (e) => {
+  state.comply = e.target.checked;
+  if (!state.result) return;
+  state.running = true;
+  setBusy(true);
+  $("#status").textContent = state.comply ? "Choosing sizes that keep orders within the EU limit…" : "Choosing sizes on cost alone…";
+  worker.postMessage({ type: "reprice", prices: state.prices, comply: state.comply });
 });
 
 /* ---------- Rendering ---------- */
@@ -102,6 +110,7 @@ function renderKpi() {
     ["Versus the standard 14 sizes", `<span class="${diff < -0.005 ? "good" : diff > 0.005 ? "bad" : ""}">${diff <= 0 ? "−" : "+"}${money(Math.abs(diff))} per order</span>`],
     ["Per 100,000 orders", `<span class="${diff < -0.005 ? "good" : diff > 0.005 ? "bad" : ""}">${diff <= 0 ? "saves" : "costs"} $${int(Math.abs(diff) * 100000)}</span>`],
     ["Above the all-30-sizes floor", pct(c.perOrder / floor - 1, 1)],
+    ["Within the EU's 50% empty-space limit", `<span class="${c.compliance >= 0.995 ? "good" : c.compliance < r.standard.compliance ? "bad" : ""}">${pct(c.compliance, 1)} of orders</span> <span style="color:var(--muted)">(standard: ${pct(r.standard.compliance, 1)}; at most ${pct(r.achievable, 0)} with any of the 30 sizes)</span>`],
     ["Average carton fill", `${pct(fillAvg)} <span style="color:var(--muted)">(standard: ${pct(stdFill)})</span>`],
     ["Billed weight per order", `${(c.billable / r.n).toFixed(1)} lb for ${(c.actual / r.n).toFixed(1)} lb of goods`],
     ["Cost split", `postage ${money(c.breakdown.postage / r.n)}, board ${money(c.breakdown.board / r.n)}, fill ${money(c.breakdown.fill / r.n)}`],

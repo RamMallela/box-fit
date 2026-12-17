@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3.2.1">
+<link rel="stylesheet" href="style.css?v=3.3.0">
 <style>
 /* The studio: a full-screen scene with the interface floating on it. */
 .stage{position:relative;height:max(700px,100vh);overflow:hidden;
@@ -92,7 +92,8 @@ details.add summary{cursor:pointer;font-weight:500;font-size:14px;color:var(--in
 .label-foot .seg button{flex:1;padding:6px 6px}
 
 /* Below the scene */
-.below{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:22px 0}
+.below{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin:22px 0}
+.below > *{min-width:0}
 .span2{grid-column:1 / -1}
 table{width:100%;border-collapse:collapse;font-size:14.5px}
 th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
@@ -109,13 +110,20 @@ tr.win td:first-child{color:var(--accent)}
 .drop-verdict{font-size:16px;margin:2px 0 14px}
 .ok{color:var(--good)}
 .broke{color:var(--bad)}
-.table-scroll{overflow-x:auto}
+.table-scroll{overflow-x:auto;max-width:100%}
+#decide-table td:nth-child(2){white-space:nowrap}
 .protect-note{font-size:12.5px;color:var(--muted);margin:8px 0 14px;line-height:1.45}
 .cls{font:inherit;font-size:11.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;margin-left:6px;vertical-align:1px}
 .cls[data-c=delicate]{color:#E9C46A;border-color:rgba(233,196,106,.45)}
 .cls[data-c=fragile]{color:#F28B7D;border-color:rgba(242,139,125,.5)}
 .cls:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#plan-table td:last-child{color:var(--muted);font-size:13px;min-width:16em}
+.seg-5 button{padding-left:0;padding-right:0;font-size:13px}
+.decide-tools{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.decide-tools .check{display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--ink-2)}
+#decide-table tr.win td strong{color:var(--accent)}
+#decide-table tr.win{background:rgba(233,162,59,.07)}
+#decide-table tr.out td{opacity:.45}
+#decide-table td:first-child{white-space:nowrap}
 small.muted{color:var(--muted);font-size:11.5px}
 .drop-note{font-size:13.5px;color:var(--muted);margin:14px 0 0;max-width:74em}
 .how ol{margin:12px 0 0;padding-left:20px;max-width:76em;columns:2;column-gap:44px;color:var(--ink-2)}
@@ -137,7 +145,7 @@ small.muted{color:var(--muted);font-size:11.5px}
   .dock{order:1}
   .label{order:2}
   .slip{order:3}
-  .below{grid-template-columns:1fr}
+  .below{grid-template-columns:minmax(0,1fr)}
   .how ol{columns:1}
 }
 @media (max-width:480px){ .form{grid-template-columns:repeat(2,1fr)} }
@@ -161,7 +169,7 @@ small.muted{color:var(--muted);font-size:11.5px}
     </div>
     <div class="title edge-l">
       <h1>The smallest carton that still arrives in one piece.</h1>
-      <p>Packed in 3D, proven when nothing smaller could work, then drop-tested. Smaller cartons ship for less, use less board, and stay inside the EU's 2030 limit of 50% empty space.</p>
+      <p>Packed in 3D, cushioned as much as a damage-risk model says it's worth, then drop-tested. Ship less air, break less, and track the EU's 2030 limit of 50% empty space.</p>
     </div>
     <div class="scrim" aria-hidden="true"></div>
     <div class="canvas-wrap" id="viewer" aria-label="3D view of the packed carton. Drag to turn it, scroll or pinch to zoom, or use the arrow keys.">
@@ -213,9 +221,12 @@ small.muted{color:var(--muted);font-size:11.5px}
       <p class="proof" id="proof"></p>
       <div class="label-foot">
         <div class="k" id="protect-k">Packing</div>
-        <div class="seg" role="group" aria-labelledby="protect-k" id="protect">
-          <button type="button" data-p="1" aria-pressed="true">Protected</button>
-          <button type="button" data-p="0" aria-pressed="false">Bare</button>
+        <div class="seg seg-5" role="group" aria-labelledby="protect-k" id="packing">
+          <button type="button" data-o="auto" aria-pressed="true" title="The damage-risk model picks the cheapest packing in expected total cost">Auto</button>
+          <button type="button" data-o="bare" aria-pressed="false" title="Products loose in the carton">Bare</button>
+          <button type="button" data-o="fill" aria-pressed="false" title="Void fill around the products, no wrap">Fill</button>
+          <button type="button" data-o="wrap" aria-pressed="false" title="Breakables wrapped, then void fill">Wrap</button>
+          <button type="button" data-o="protected" aria-pressed="false" title="Wrap sized by physics, a lining on all six sides, then fill">Full</button>
         </div>
         <p class="protect-note" id="protect-note"></p>
         <div class="k" id="strategy-k">Packing strategy</div>
@@ -260,12 +271,33 @@ small.muted{color:var(--muted);font-size:11.5px}
     </section>
 
     <div class="below">
+      <section class="sheet span2" id="decide-card" aria-labelledby="decide-h">
+        <div class="drop-head">
+          <div>
+            <h2 id="decide-h">Packaging decision</h2>
+            <p class="lede">Every packing option, priced in full: shipping, packing materials and time, and expected damage. Damage risk comes from a neural network trained on 20,000 simulated shipments, so all four options are priced in milliseconds instead of minutes of physics.</p>
+          </div>
+          <div class="decide-tools">
+            <label class="check"><input type="checkbox" id="comply"> Must meet the EU 50% limit</label>
+            <button class="btn-quiet" type="button" id="simulate">Check with physics</button>
+          </div>
+        </div>
+        <p class="drop-verdict" id="decide-verdict" aria-live="polite"></p>
+        <div class="table-scroll">
+          <table class="num">
+            <thead><tr><th>Packing</th><th>Carton</th><th class="r">Shipping</th><th class="r">Packing</th><th class="r">Damage risk</th><th class="r">Expected damage</th><th class="r">Expected total</th><th class="r">Empty space</th><th class="r" id="th-sim" hidden>Simulated</th></tr></thead>
+            <tbody id="decide-table"></tbody>
+          </table>
+        </div>
+        <p class="drop-note" id="sim-note"></p>
+        <p class="drop-note">Damage risk is the chance at least one item arrives damaged. Expected damage prices each item's risk at its retail value, plus the chance of any damage times a replacement shipment and an $8 claim. Prices are illustrative.</p>
+      </section>
       <section class="sheet span2" id="plan-card">
-        <h2>Protection plan</h2>
+        <h2 id="plan-h">Protection plan</h2>
         <p class="lede" id="plan-lede"></p>
         <div class="table-scroll">
           <table class="num">
-            <thead><tr><th>Item</th><th>Fragility</th><th class="r">Own wrap</th><th class="r">Cushion to the wall</th><th class="r">Expected at 30 in</th><th>Why</th></tr></thead>
+            <thead><tr><th>Item</th><th>Fragility</th><th class="r">Own wrap</th><th class="r">Cushion to the wall</th><th class="r">Predicted shock, damage risk</th></tr></thead>
             <tbody id="plan-table"></tbody>
           </table>
         </div>
@@ -293,7 +325,8 @@ small.muted{color:var(--muted);font-size:11.5px}
           <li><strong>Obey the packing rules.</strong> At least 75% of an item's base must rest on something, nothing goes on a fragile item, and nothing rests on an item under half its weight.</li>
           <li><strong>Search.</strong> Search tries five sorting rules first. If none fits a carton, it searches over hundreds of item orders with simulated annealing: swap or move items in the sequence, keep changes that pack more, and sometimes accept a worse order to escape dead ends.</li>
           <li><strong>Protect by fragility.</strong> Each item gets its own wrap, and the group sits on a lining that cushions all six sides, following carrier guidance: wrap fragile items individually and keep about 2 in between contents and the box. Thicknesses come from the drop physics: an item's wrap plus the lining must keep a 30 in drop under its rating, with a 25% margin for anything breakable. What's left is filled so nothing shifts: air pillows around breakables, crumpled paper around sturdy goods. Items are packed at their wrapped sizes, so protection changes the carton.</li>
-          <li><strong>Drop test.</strong> A physics simulation (cannon-es) drops and shakes the packed carton. Each item's peak shock uses the standard cushioned-impact model, G = Δv·ω/g, where ω is the stiffness of whatever cushions that item: bare board, or its wrap plus the lining.</li>
+          <li><strong>Decide with a model.</strong> A neural network, trained in PyTorch on 20,000 simulated shipments, predicts the spread of shock each item will take in its packing. That prices every option's damage risk in milliseconds, and Auto picks the cheapest in shipping, packing and expected damage together. "Check with physics" runs the real simulation to test it.</li>
+          <li><strong>Drop test.</strong> A physics simulation (cannon-es) drops and shakes the packed carton. Each item's peak shock follows a cushion curve: it depends on the cushion's thickness, the item's weight, which face takes the impact, and whether the cushion bottoms out.</li>
           <li><strong>Split if it must.</strong> An order that no single carton can hold is split: fill the largest carton, shrink it to the smallest that still fits, and repeat.</li>
         </ol>
       </section>
@@ -302,6 +335,6 @@ small.muted{color:var(--muted);font-size:11.5px}
   </div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script type="module" src="app.js?v=3.2.1"></script>
+<script type="module" src="app.js?v=3.3.0"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3.2.1">
+<link rel="stylesheet" href="style.css?v=3.3.0">
 <style>
 .headline{padding:26px 0 26px;max-width:62em}
 .headline h1{margin:0;font-size:clamp(28px,3.4vw,44px);line-height:1.06;font-weight:500;font-stretch:118%;letter-spacing:-.015em;max-width:20em}
@@ -27,6 +27,8 @@ body{background:radial-gradient(90% 60% at 70% 0%,#1d2127 0%,var(--bg) 70%) no-r
 .progress{height:4px;background:var(--sunken);border-radius:2px;overflow:hidden;margin:10px 0 0;visibility:hidden}
 .progress i{display:block;height:100%;width:0;background:var(--safety);transition:width .15s}
 details.prices{flex-basis:100%}
+.comply{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink-2)}
+.comply input{accent-color:var(--accent)}
 details.prices summary{cursor:pointer;font-size:15px;font-weight:600}
 .price-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:10px;align-items:end;margin-top:10px}
 .price-grid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
@@ -115,6 +117,7 @@ tr.active td{background:rgba(233,162,59,.12)}
         <button type="button" data-n="20000" aria-pressed="false">20,000</button>
       </span></span>
     <button class="btn-quiet" type="button" id="reseed">New order history</button>
+    <label class="comply"><input type="checkbox" id="comply"> Must meet the EU 50% empty-space limit</label>
     <span class="status num" id="status" aria-live="polite">Packing orders…</span>
     <details class="prices">
       <summary>Prices</summary>
@@ -199,6 +202,6 @@ tr.active td{background:rgba(233,162,59,.12)}
   <footer>Built by <a href="https://github.com/RamMallela">Ram Mallela</a>. The calculations run in your browser, in a background worker.</footer>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script type="module" src="lab-app.js?v=3.2.1"></script>
+<script type="module" src="lab-app.js?v=3.3.0"></script>
 </body>
 </html>

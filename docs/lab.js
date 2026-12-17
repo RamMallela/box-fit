@@ -9,61 +9,61 @@
 //
 // All products, orders and prices here are made up for illustration.
 
-import { tryCarton, ruledOut, expand, stats, rng, vol, DIM_DIVISOR } from "./packer.js?v=3.2.1";
+import { tryCarton, ruledOut, expand, stats, rng, vol, DIM_DIVISOR } from "./packer.js?v=3.3.0";
 
-/** Products: typical retail package sizes in inches, weights in pounds. */
+/** Products: typical retail package sizes in inches, weights in pounds, retail values in dollars, and fragility. */
 export const CATALOG = [
   // Books and media
-  { sku: "BK-PB", name: "Paperback", cat: "Books", l: 8, w: 5.25, h: 0.9, weight: 0.6 },
-  { sku: "BK-HC", name: "Hardcover", cat: "Books", l: 9.5, w: 6.5, h: 1.25, weight: 1.6 },
-  { sku: "BK-CK", name: "Cookbook", cat: "Books", l: 10, w: 8, h: 1, weight: 2.2 },
-  { sku: "BK-KD", name: "Board book", cat: "Books", l: 6, w: 6, h: 0.75, weight: 0.5 },
+  { sku: "BK-PB", name: "Paperback", cat: "Books", l: 8, w: 5.25, h: 0.9, weight: 0.6, value: 12 },
+  { sku: "BK-HC", name: "Hardcover", cat: "Books", l: 9.5, w: 6.5, h: 1.25, weight: 1.6, value: 28 },
+  { sku: "BK-CK", name: "Cookbook", cat: "Books", l: 10, w: 8, h: 1, weight: 2.2, value: 35 },
+  { sku: "BK-KD", name: "Board book", cat: "Books", l: 6, w: 6, h: 0.75, weight: 0.5, value: 9 },
   // Apparel, folded and bagged
-  { sku: "AP-TS", name: "T-shirt", cat: "Apparel", l: 10, w: 8, h: 1, weight: 0.4 },
-  { sku: "AP-HD", name: "Hoodie", cat: "Apparel", l: 12, w: 10, h: 2.5, weight: 1.3 },
-  { sku: "AP-JN", name: "Jeans", cat: "Apparel", l: 12, w: 9, h: 2, weight: 1.5 },
-  { sku: "AP-SK", name: "Socks, 3-pack", cat: "Apparel", l: 8, w: 5, h: 1.5, weight: 0.4 },
-  { sku: "AP-CP", name: "Cap (boxed)", cat: "Apparel", l: 8, w: 7, h: 5, weight: 0.3 },
-  { sku: "AP-SH", name: "Shoebox", cat: "Apparel", l: 13, w: 8.5, h: 5, weight: 2.4 },
-  { sku: "AP-KS", name: "Kids shoebox", cat: "Apparel", l: 10, w: 6.5, h: 4, weight: 1.1 },
+  { sku: "AP-TS", name: "T-shirt", cat: "Apparel", l: 10, w: 8, h: 1, weight: 0.4, value: 18 },
+  { sku: "AP-HD", name: "Hoodie", cat: "Apparel", l: 12, w: 10, h: 2.5, weight: 1.3, value: 45 },
+  { sku: "AP-JN", name: "Jeans", cat: "Apparel", l: 12, w: 9, h: 2, weight: 1.5, value: 55 },
+  { sku: "AP-SK", name: "Socks, 3-pack", cat: "Apparel", l: 8, w: 5, h: 1.5, weight: 0.4, value: 14 },
+  { sku: "AP-CP", name: "Cap (boxed)", cat: "Apparel", l: 8, w: 7, h: 5, weight: 0.3, value: 24 },
+  { sku: "AP-SH", name: "Shoebox", cat: "Apparel", l: 13, w: 8.5, h: 5, weight: 2.4, value: 90 },
+  { sku: "AP-KS", name: "Kids shoebox", cat: "Apparel", l: 10, w: 6.5, h: 4, weight: 1.1, value: 45 },
   // Kitchen
-  { sku: "KT-MG", name: "Mug (boxed)", cat: "Kitchen", l: 4.5, w: 4.5, h: 4.75, weight: 1.1, upright: true },
-  { sku: "KT-FP", name: "French press (boxed)", cat: "Kitchen", l: 6.5, w: 4.5, h: 9, weight: 1.8, upright: true, fragile: true },
-  { sku: "KT-CB", name: "Coffee beans, 12 oz", cat: "Kitchen", l: 7, w: 4, h: 2.5, weight: 0.8 },
-  { sku: "KT-TT", name: "Tea tin", cat: "Kitchen", l: 3.5, w: 3.5, h: 4.5, weight: 0.4, upright: true },
-  { sku: "KT-SP", name: "Spice set", cat: "Kitchen", l: 8, w: 5, h: 3, weight: 1.2 },
-  { sku: "KT-KN", name: "Chef's knife (boxed)", cat: "Kitchen", l: 14, w: 3, h: 1.5, weight: 0.6 },
-  { sku: "KT-GS", name: "Glass storage set", cat: "Kitchen", l: 10, w: 7, h: 6, weight: 3.5, fragile: true },
+  { sku: "KT-MG", name: "Mug (boxed)", cat: "Kitchen", l: 4.5, w: 4.5, h: 4.75, weight: 1.1, upright: true, value: 16, fragility: "delicate" },
+  { sku: "KT-FP", name: "French press (boxed)", cat: "Kitchen", l: 6.5, w: 4.5, h: 9, weight: 1.8, upright: true, fragile: true, value: 35, fragility: "fragile" },
+  { sku: "KT-CB", name: "Coffee beans, 12 oz", cat: "Kitchen", l: 7, w: 4, h: 2.5, weight: 0.8, value: 16 },
+  { sku: "KT-TT", name: "Tea tin", cat: "Kitchen", l: 3.5, w: 3.5, h: 4.5, weight: 0.4, upright: true, value: 12 },
+  { sku: "KT-SP", name: "Spice set", cat: "Kitchen", l: 8, w: 5, h: 3, weight: 1.2, value: 30, fragility: "delicate" },
+  { sku: "KT-KN", name: "Chef's knife (boxed)", cat: "Kitchen", l: 14, w: 3, h: 1.5, weight: 0.6, value: 60 },
+  { sku: "KT-GS", name: "Glass storage set", cat: "Kitchen", l: 10, w: 7, h: 6, weight: 3.5, fragile: true, value: 40, fragility: "fragile" },
   // Electronics
-  { sku: "EL-PC", name: "Phone case", cat: "Electronics", l: 7, w: 4, h: 1, weight: 0.2 },
-  { sku: "EL-EB", name: "Earbuds (boxed)", cat: "Electronics", l: 4, w: 4, h: 2, weight: 0.3 },
-  { sku: "EL-CH", name: "Wall charger", cat: "Electronics", l: 4, w: 3, h: 2, weight: 0.3 },
-  { sku: "EL-CB", name: "USB-C cable", cat: "Electronics", l: 6, w: 4, h: 1, weight: 0.2 },
-  { sku: "EL-MS", name: "Mouse (boxed)", cat: "Electronics", l: 5, w: 3.5, h: 2.5, weight: 0.4 },
-  { sku: "EL-KB", name: "Keyboard (boxed)", cat: "Electronics", l: 17.5, w: 6, h: 1.75, weight: 1.9 },
-  { sku: "EL-WC", name: "Webcam (boxed)", cat: "Electronics", l: 6, w: 4, h: 4, weight: 0.6 },
-  { sku: "EL-SP", name: "Bluetooth speaker", cat: "Electronics", l: 8, w: 4, h: 4, weight: 1.4 },
-  { sku: "EL-TB", name: "Tablet (boxed)", cat: "Electronics", l: 11, w: 8, h: 2, weight: 1.9, fragile: true },
+  { sku: "EL-PC", name: "Phone case", cat: "Electronics", l: 7, w: 4, h: 1, weight: 0.2, value: 20 },
+  { sku: "EL-EB", name: "Earbuds (boxed)", cat: "Electronics", l: 4, w: 4, h: 2, weight: 0.3, value: 80, fragility: "delicate" },
+  { sku: "EL-CH", name: "Wall charger", cat: "Electronics", l: 4, w: 3, h: 2, weight: 0.3, value: 25 },
+  { sku: "EL-CB", name: "USB-C cable", cat: "Electronics", l: 6, w: 4, h: 1, weight: 0.2, value: 15 },
+  { sku: "EL-MS", name: "Mouse (boxed)", cat: "Electronics", l: 5, w: 3.5, h: 2.5, weight: 0.4, value: 30, fragility: "delicate" },
+  { sku: "EL-KB", name: "Keyboard (boxed)", cat: "Electronics", l: 17.5, w: 6, h: 1.75, weight: 1.9, value: 70, fragility: "delicate" },
+  { sku: "EL-WC", name: "Webcam (boxed)", cat: "Electronics", l: 6, w: 4, h: 4, weight: 0.6, value: 60, fragility: "delicate" },
+  { sku: "EL-SP", name: "Bluetooth speaker", cat: "Electronics", l: 8, w: 4, h: 4, weight: 1.4, value: 50, fragility: "delicate" },
+  { sku: "EL-TB", name: "Tablet (boxed)", cat: "Electronics", l: 11, w: 8, h: 2, weight: 1.9, fragile: true, value: 330, fragility: "fragile" },
   // Beauty
-  { sku: "BT-LT", name: "Lotion", cat: "Beauty", l: 2.5, w: 2, h: 7, weight: 0.6, upright: true },
-  { sku: "BT-PF", name: "Perfume (boxed)", cat: "Beauty", l: 4, w: 3, h: 6, weight: 0.7, upright: true, fragile: true },
-  { sku: "BT-MK", name: "Makeup kit", cat: "Beauty", l: 8, w: 6, h: 2, weight: 0.8 },
-  { sku: "BT-SH", name: "Shampoo", cat: "Beauty", l: 3, w: 2.5, h: 8.5, weight: 1.0, upright: true },
+  { sku: "BT-LT", name: "Lotion", cat: "Beauty", l: 2.5, w: 2, h: 7, weight: 0.6, upright: true, value: 12, fragility: "delicate" },
+  { sku: "BT-PF", name: "Perfume (boxed)", cat: "Beauty", l: 4, w: 3, h: 6, weight: 0.7, upright: true, fragile: true, value: 85, fragility: "fragile" },
+  { sku: "BT-MK", name: "Makeup kit", cat: "Beauty", l: 8, w: 6, h: 2, weight: 0.8, value: 40 },
+  { sku: "BT-SH", name: "Shampoo", cat: "Beauty", l: 3, w: 2.5, h: 8.5, weight: 1.0, upright: true, value: 10 },
   // Home
-  { sku: "HM-CN", name: "Candle (boxed)", cat: "Home", l: 4, w: 4, h: 5, weight: 1.2, upright: true },
-  { sku: "HM-FR", name: "Picture frame", cat: "Home", l: 10, w: 8, h: 1.5, weight: 1.4, fragile: true },
-  { sku: "HM-TW", name: "Towel set", cat: "Home", l: 12, w: 10, h: 4, weight: 2.6 },
-  { sku: "HM-LP", name: "Desk lamp (boxed)", cat: "Home", l: 10, w: 5, h: 4, weight: 1.6, upright: true },
-  { sku: "HM-PL", name: "Throw pillow (vacuum packed)", cat: "Home", l: 14, w: 10, h: 3, weight: 1.0 },
+  { sku: "HM-CN", name: "Candle (boxed)", cat: "Home", l: 4, w: 4, h: 5, weight: 1.2, upright: true, value: 22, fragility: "delicate" },
+  { sku: "HM-FR", name: "Picture frame", cat: "Home", l: 10, w: 8, h: 1.5, weight: 1.4, fragile: true, value: 30, fragility: "fragile" },
+  { sku: "HM-TW", name: "Towel set", cat: "Home", l: 12, w: 10, h: 4, weight: 2.6, value: 40 },
+  { sku: "HM-LP", name: "Desk lamp (boxed)", cat: "Home", l: 10, w: 5, h: 4, weight: 1.6, upright: true, value: 45, fragility: "delicate" },
+  { sku: "HM-PL", name: "Throw pillow (vacuum packed)", cat: "Home", l: 14, w: 10, h: 3, weight: 1.0, value: 25 },
   // Toys and games
-  { sku: "TY-PZ", name: "Jigsaw puzzle", cat: "Toys", l: 10, w: 8, h: 2, weight: 1.1 },
-  { sku: "TY-BG", name: "Board game", cat: "Toys", l: 11.5, w: 11.5, h: 3, weight: 2.8 },
-  { sku: "TY-PL", name: "Plush toy", cat: "Toys", l: 9, w: 7, h: 6, weight: 0.5 },
-  { sku: "TY-BS", name: "Building set", cat: "Toys", l: 15, w: 10, h: 3, weight: 2.0 },
+  { sku: "TY-PZ", name: "Jigsaw puzzle", cat: "Toys", l: 10, w: 8, h: 2, weight: 1.1, value: 20 },
+  { sku: "TY-BG", name: "Board game", cat: "Toys", l: 11.5, w: 11.5, h: 3, weight: 2.8, value: 40 },
+  { sku: "TY-PL", name: "Plush toy", cat: "Toys", l: 9, w: 7, h: 6, weight: 0.5, value: 20 },
+  { sku: "TY-BS", name: "Building set", cat: "Toys", l: 15, w: 10, h: 3, weight: 2.0, value: 60 },
   // Sports
-  { sku: "SP-YB", name: "Yoga block", cat: "Sports", l: 9, w: 6, h: 4, weight: 0.8 },
-  { sku: "SP-WB", name: "Water bottle (boxed)", cat: "Sports", l: 3.25, w: 3.25, h: 10, weight: 0.7, upright: true },
-  { sku: "SP-RB", name: "Resistance bands", cat: "Sports", l: 8, w: 6, h: 3, weight: 1.2 },
+  { sku: "SP-YB", name: "Yoga block", cat: "Sports", l: 9, w: 6, h: 4, weight: 0.8, value: 15 },
+  { sku: "SP-WB", name: "Water bottle (boxed)", cat: "Sports", l: 3.25, w: 3.25, h: 10, weight: 0.7, upright: true, value: 25 },
+  { sku: "SP-RB", name: "Resistance bands", cat: "Sports", l: 8, w: 6, h: 3, weight: 1.2, value: 20 },
 ];
 
 /** Stock carton sizes a warehouse could choose from (inside dimensions, inches). */
@@ -143,7 +143,7 @@ export function generateOrders(n, seed = 2026) {
  * Uses the five sorting rules (no local search) to keep this fast; a carton that dominates
  * one that fits (at least as long, wide and tall) is known to fit without packing.
  */
-export function costMatrix(orders, candidates = CANDIDATES, { onProgress, iterations = 0, prices = PRICES } = {}) {
+export function costMatrix(orders, candidates = CANDIDATES, { onProgress, iterations = 0, prices = PRICES, comply = false } = {}) {
   const n = orders.length, m = candidates.length;
   const fit = new Uint8Array(n * m);
   const info = orders.map(() => null);
@@ -169,19 +169,32 @@ export function costMatrix(orders, candidates = CANDIDATES, { onProgress, iterat
     }
     if (onProgress && (i % 100 === 99 || i === n - 1)) onProgress((i + 1) / n);
   }
-  return reprice({ fit, info, n, m, packs, candidates }, prices);
+  return reprice({ fit, info, n, m, packs, candidates }, prices, { comply });
 }
 
+/** The EU's limit on empty space in e-commerce parcels from 2030 (packaging regulation, PPWR). */
+export const EU_EMPTY_LIMIT = 0.5;
+/**
+ * In "must comply" mode, a carton over the limit carries this penalty for an order that some
+ * candidate could ship compliantly, so the optimizer only accepts non-compliance where it can't
+ * be avoided. Reported costs never include it.
+ */
+export const COMPLY_PENALTY = 1000;
+export const compliant = (c, itemVolume) => 1 - itemVolume / vol(c) <= EU_EMPTY_LIMIT + 1e-9;
+
 /** Recomputes every order-carton cost for new prices. Fit doesn't depend on prices, so nothing is repacked. */
-export function reprice(M, prices = PRICES) {
+export function reprice(M, prices = PRICES, { comply = false } = {}) {
   const { fit, info, n, m, candidates } = M;
   const cost = new Float64Array(n * m).fill(Infinity);
   for (let i = 0; i < n; i++) {
+    const canComply = comply && candidates.some((c, j) => fit[i * m + j] && compliant(c, info[i].itemVolume));
     for (let j = 0; j < m; j++) {
-      if (fit[i * m + j]) cost[i * m + j] = shipCost(candidates[j], info[i].itemVolume, info[i].weight, prices).total;
+      if (!fit[i * m + j]) continue;
+      const c = candidates[j];
+      cost[i * m + j] = shipCost(c, info[i].itemVolume, info[i].weight, prices).total + (canComply && !compliant(c, info[i].itemVolume) ? COMPLY_PENALTY : 0);
     }
   }
-  return { ...M, cost, prices };
+  return { ...M, cost, prices, comply };
 }
 
 /** Total cost of serving every order from the set S (indices into candidates); also returns each order's carton. */
@@ -253,12 +266,12 @@ export function lowerBound(matrix) {
 
 /** Summaries for the dashboard: per-carton usage, fill rates, cost breakdown. */
 export function summarize(matrix, orders, S, candidates = matrix.candidates ?? CANDIDATES) {
-  const { assign, total } = evaluate(matrix, S);
+  const { assign } = evaluate(matrix, S);
   const perCarton = S.map((j) => ({ j, carton: candidates[j], orders: 0, fillSum: 0, examples: [] }));
   const index = new Map(S.map((j, k) => [j, k]));
   const breakdown = { postage: 0, board: 0, fill: 0 };
   const fills = [];
-  let billable = 0, actual = 0;
+  let billable = 0, actual = 0, real = 0, compliantOrders = 0;
   for (let i = 0; i < matrix.n; i++) {
     const j = assign[i];
     if (j < 0) continue;
@@ -266,6 +279,8 @@ export function summarize(matrix, orders, S, candidates = matrix.candidates ?? C
     const { itemVolume, weight } = matrix.info[i];
     const cst = shipCost(c, itemVolume, weight, matrix.prices ?? PRICES);
     breakdown.postage += cst.postage; breakdown.board += cst.board; breakdown.fill += cst.fill;
+    real += cst.total;
+    if (compliant(c, itemVolume)) compliantOrders++;
     billable += cst.billable; actual += weight;
     const fill = itemVolume / vol(c);
     fills.push(fill);
@@ -274,8 +289,9 @@ export function summarize(matrix, orders, S, candidates = matrix.candidates ?? C
     pc.fillSum += fill;
     if (pc.examples.length < 6) pc.examples.push(orders[i].id);
   }
+  // Report what shipping actually costs: the compliance penalty only steers the choice.
   return {
-    total, perOrder: total / matrix.n, breakdown, fills, billable, actual,
+    total: real, perOrder: real / matrix.n, breakdown, fills, billable, actual, compliance: compliantOrders / matrix.n,
     cartons: perCarton.map((p) => ({ ...p, share: p.orders / matrix.n, avgFill: p.orders ? p.fillSum / p.orders : 0 })),
   };
 }
@@ -294,13 +310,16 @@ export const STANDARD_14 = ["6 × 6 × 6", "8 × 6 × 4", "9 × 6 × 3", "10 × 
 
 /** Everything the dashboard shows, for k = 1 .. maxK. */
 export function analyze(M, orders, maxK = 12) {
-  const bound = lowerBound(M);
+  const bound = summarize(M, orders, [...Array(M.m).keys()]).total;
   const standard = summarize(M, orders, STANDARD_14);
   const byK = [];
   for (let k = 1; k <= maxK; k++) {
     const a = chooseAssortment(M, k);
     byK.push({ k, set: a.set, swaps: a.swaps, ...summarize(M, orders, a.set) });
   }
-  return { n: M.n, bound, standard: { set: STANDARD_14, ...standard }, byK };
+  // The most any assortment could achieve: orders that fit at least one candidate compliantly.
+  let achievable = 0;
+  for (let i = 0; i < M.n; i++) if (M.candidates.some((c, j) => M.fit[i * M.m + j] && compliant(c, M.info[i].itemVolume))) achievable++;
+  return { n: M.n, bound, standard: { set: STANDARD_14, ...standard }, byK, achievable: achievable / M.n, comply: !!M.comply };
 }
 

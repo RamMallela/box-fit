@@ -1,0 +1,11 @@
+# Training and reporting for the damage-risk model (CPU is enough: training takes about 15 s).
+torch>=2.2
+pandas>=2.0
+numpy>=1.26
+scikit-learn>=1.4
+scipy>=1.11
+matplotlib>=3.8
+# To rebuild and run the notebook
+nbformat>=5.9
+nbclient>=0.10
+ipykernel>=6.29

@@ -20,24 +20,66 @@
 //  - Pillows need room to work: their effect scales with the carton's empty space and
 //    reaches full strength at FILL_ROOM (40%) empty. A carton packed 90% full has
 //    almost no room left for cushioning.
-//  - Protective packing (see protection.js) is simulated inside the wall lining: each item
-//    carries its own cushion frequency (its wrap plus the lining) and fragility rating, and
-//    the space around it is filled and blocked, so items barely move.
+//  - Packings from protection.js carry each item's cushion thickness (its wrap, the lining and
+//    part of the filled gap around it). Those items use a cushion-curve model (CUSHION_MODEL):
+//    the shock depends on the item's mass, which face bears the impact, and whether the cushion
+//    bottoms out. Filled space keeps items from moving; a lining is simulated as the inside wall.
 
 const IN = 0.0254;       // meters per inch
 const LB = 0.45359237;   // kilograms per pound
 const G = 9.81;
 
 /** Fragility ratings in G: the peak deceleration an item survives. */
-export const FRAGILITY = { fragile: 40, delicate: 70, normal: 115 };
+export const FRAGILITY = { fragile: 40, delicate: 70, normal: 150 };
 
 /** Cushion natural frequencies (rad/s): bare board and retail packaging vs. air pillows. */
 export const CUSHION = { bare: 180, fill: 60 };
+/**
+ * Cushion-curve model, used for items that carry a cushion thickness (inches) from protection.js.
+ * A cushion is a spring: stiffness k = E * A / t for bearing area A and thickness t, so an item of
+ * mass m rides it at omega = sqrt(E A / (t m)). That gives the U-shaped curves packaging engineers
+ * test for: a light item with a big face finds the cushion stiff (high G); a heavy item on a small
+ * face compresses it further, and if that's past what the cushion can take (75% of its thickness)
+ * it bottoms out and the shock climbs toward a rigid hit. Which face bears the load depends on how
+ * the carton lands, so the same item takes different shocks in flat, edge and corner drops.
+ * E is an illustrative effective modulus for low-density bubble and pillow cushioning.
+ */
+export const CUSHION_MODEL = { E: 3800, boardIn: 0.25, usable: 0.75, rigidOmega: 190, rebound: 1.4 };
+
+/** Peak G for one impact: speed change dv (m/s) along local axes, on bearing areas A (m²), cushion t (in), mass m (kg). */
+export function cushionShock(dvLocal, areas, tIn, m, k = CUSHION_MODEL) {
+  const dv = Math.hypot(dvLocal[0], dvLocal[1], dvLocal[2]);
+  if (dv <= 0) return 0;
+  const area = (Math.abs(dvLocal[0]) * areas[0] + Math.abs(dvLocal[1]) * areas[1] + Math.abs(dvLocal[2]) * areas[2]) / dv;
+  const t = Math.max(k.boardIn, tIn) * IN;
+  const omega = Math.sqrt((k.E * area) / (t * m));
+  const rigid = (dv * k.rigidOmega) / G;
+  let g = (dv * omega) / G;
+  const x = dv / k.rebound / omega, xmax = k.usable * t;
+  if (x > xmax) g *= (x / xmax) ** 2; // bottoming out
+  return Math.min(g, rigid);
+}
+
 /** Empty share of the carton at which void fill reaches full effect. */
 export const FILL_ROOM = 0.4;
 
 /** How much cushioning void fill can provide in a carton with this much empty space, 0 to 1. */
 export const fillEffect = (emptyShare) => Math.max(0, Math.min(1, emptyShare / FILL_ROOM));
+
+/**
+ * A randomized handling sequence, for training data: drop heights spread around the standard ones
+ * and a random turn before each drop, so any face, edge or corner can take the hit.
+ */
+export function randomSequence(random) {
+  const u = (a, b) => a + (b - a) * random();
+  const yaw = () => (Math.floor(random() * 4) * Math.PI) / 2 + u(-0.2, 0.2);
+  return [
+    { kind: "drop", label: "Flat drop", height: u(24, 36), tilt: "flat", yaw: yaw() },
+    { kind: "drop", label: "Edge drop", height: u(18, 30), tilt: "edge", yaw: yaw() },
+    { kind: "drop", label: "Corner drop", height: u(12, 24), tilt: "corner", yaw: yaw() },
+    { kind: "vibrate", label: "Truck vibration", seconds: 2, hz: u(3, 7), amplitude: u(0.25, 0.5) },
+  ];
+}
 
 export const SEQUENCE = [
   { kind: "drop", label: "Flat drop from 30 in", height: 30, tilt: "flat" },
@@ -50,9 +92,10 @@ export const SEQUENCE = [
  * Runs the test. carton: { l, w, h } in inches. placed: packed items (x, y, z, l, w, h, weight, fragile),
  * optionally with their own cushion (omega) and fragility rating, as protection.js plans them.
  * protectedPack: items are wrapped and blocked in, so the space around them is fully filled.
+ * floor: inches of fill under the goods, simulated as a raised floor inside the carton.
  * Returns per-item peak G and damage, plus recorded frames for playback.
  */
-export function runDropTest(CANNON, carton, placed, { voidFill = false, protectedPack = false, sequence = SEQUENCE, fps = 60, dt = 1 / 480 } = {}) {
+export function runDropTest(CANNON, carton, placed, { voidFill = false, protectedPack = false, floor: fillFloor = 0, sequence = SEQUENCE, fps = 60, dt = 1 / 480 } = {}) {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -G, 0) });
   world.allowSleep = false;
   world.solver.iterations = 20;
@@ -90,6 +133,8 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, protecte
   panel(t / 2, H / 2, W / 2, L / 2 + t / 2, 0, 0);
   panel(L / 2, H / 2, t / 2, 0, 0, -W / 2 - t / 2);
   panel(L / 2, H / 2, t / 2, 0, 0, W / 2 + t / 2);
+  // A bed of void fill under the goods rides with the carton like a raised floor.
+  if (fillFloor > 0) panel(L / 2, (fillFloor * IN) / 2, W / 2, 0, -H / 2 + (fillFloor * IN) / 2, 0);
   world.addBody(box);
 
   // Items, positioned inside the carton exactly as packed (packing z is up, y is depth).
@@ -102,7 +147,9 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, protecte
     b.addShape(new CANNON.Box(new CANNON.Vec3((p.l / 2) * IN * shrink, (p.h / 2) * IN * shrink, (p.w / 2) * IN * shrink)));
     b.position.set((p.x + p.l / 2) * IN - L / 2, (p.z + p.h / 2) * IN - H / 2, (p.y + p.w / 2) * IN - W / 2);
     world.addBody(b);
-    return { body: b, p, omega: p.omega ?? omega, peak: 0, history: [], start: null };
+    // Bearing areas (m²) of the faces normal to the carton's x (length), y (up) and z (width) axes.
+    const areas = [p.h * p.w * IN * IN, p.l * p.w * IN * IN, p.l * p.h * IN * IN];
+    return { body: b, p, omega: p.omega ?? omega, curve: p.cushion !== undefined, areas, mass: Math.max(0.05, p.weight) * LB, peak: 0, history: [], start: null };
   });
 
   // Keep the items' poses relative to the carton while the carton is lifted and turned.
@@ -123,7 +170,8 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, protecte
     box.angularVelocity.setZero();
   }
 
-  function tiltQuat(tilt) {
+  // yaw: a turn about the vertical axis first, so a different edge or corner hits the floor.
+  function tiltQuat(tilt, yaw = 0) {
     const q = new CANNON.Quaternion();
     if (tilt === "edge") q.setFromEuler(Math.PI / 4, 0, 0);
     else if (tilt === "corner") {
@@ -131,6 +179,7 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, protecte
       const b = new CANNON.Quaternion(); b.setFromEuler(Math.atan(1 / Math.SQRT2), 0, 0);
       q.copy(b.mult(a));
     }
+    if (yaw) { const y = new CANNON.Quaternion(); y.setFromEuler(0, yaw, 0); return q.mult(y); }
     return q;
   }
 
@@ -160,7 +209,14 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, protecte
         const [ox, oy, oz] = it.history.shift();
         // Speed change over the window, minus what gravity alone accounts for.
         const dv = Math.max(0, Math.hypot(v.x - ox, v.y - oy, v.z - oz) - G * windowSteps * dt);
-        const g = (dv * it.omega) / G;
+        let g;
+        if (it.curve && dv > 0) {
+          // Speed change in the carton's frame, scaled to the gravity-corrected magnitude.
+          const raw = new CANNON.Vec3(v.x - ox, v.y - oy, v.z - oz);
+          const local = box.quaternion.inverse().vmult(raw);
+          const s = dv / Math.max(1e-9, raw.length());
+          g = cushionShock([local.x * s, local.y * s, local.z * s], it.areas, it.p.cushion, it.mass);
+        } else g = (dv * it.omega) / G;
         if (g > it.peak) { it.peak = g; it.peakPhase = phaseIndex; }
         it.phasePeak[phaseIndex] = Math.max(it.phasePeak[phaseIndex] || 0, g);
       }
@@ -175,7 +231,7 @@ export function runDropTest(CANNON, carton, placed, { voidFill = false, protecte
   sequence.forEach((ph, k) => {
     const startT = time;
     if (ph.kind === "drop") {
-      const q = tiltQuat(ph.tilt);
+      const q = tiltQuat(ph.tilt, ph.yaw || 0);
       placeCarton(new CANNON.Vec3(0, ph.height * IN - lowestCorner(q), 0), q);
       // Fall, impact, then settle: stop once everything is still, or after 1.6 s.
       const fall = Math.sqrt((2 * ph.height * IN) / G);

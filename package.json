@@ -1,12 +1,14 @@
 {
   "name": "box-fit",
-  "version": "3.2.1",
-  "description": "3D carton packing with a watchable search, and a lab that picks which carton sizes a warehouse should stock.",
+  "version": "3.3.0",
+  "description": "3D carton packing, protective packaging planned by fragility, a physics drop test, and a neural damage-risk model that picks the cheapest safe packaging.",
   "type": "module",
   "private": true,
   "scripts": {
     "test": "node --test \"tests/**/*.test.js\"",
-    "benchmark": "node scripts/benchmark.js"
+    "benchmark": "node scripts/benchmark.js",
+    "simulate": "node scripts/simulate.js",
+    "costs": "node scripts/costs.js"
   },
   "license": "MIT",
   "devDependencies": {
