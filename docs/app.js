@@ -1,7 +1,7 @@
-import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js";
-import { ORDERS } from "./orders.js";
-import { createViewer } from "./viewer.js";
-import { FRAGILITY } from "./droptest.js";
+import { chooseCarton, STRATEGIES, vol, MAX_WEIGHT } from "./packer.js?v=2.1.1";
+import { ORDERS } from "./orders.js?v=2.1.1";
+import { createViewer } from "./viewer.js?v=2.1.1";
+import { FRAGILITY } from "./droptest.js?v=2.1.1";
 
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => (Math.round(n * 100) / 100).toString();
@@ -219,14 +219,27 @@ function runDrop() {
   const id = ++dropId;
   $("#drop").disabled = true;
   caption("Running the drop test…");
-  dropWorker ??= new Worker(new URL("./drop-worker.js", import.meta.url), { type: "module" });
-  dropWorker.onerror = () => {
-    caption("The drop test couldn't load its physics engine. Check your connection and try again.");
+  const fail = (msg) => {
+    clearTimeout(timer);
+    caption(msg);
     $("#drop").disabled = false;
+    dropWorker?.terminate();
+    dropWorker = null;
   };
+  // If the physics engine can't load (offline, or blocked by an extension), say so rather than hang.
+  const timer = setTimeout(() => fail("The drop test is taking too long to start. Its physics engine loads from cdn.jsdelivr.net: check your connection or any content blocker, then try again."), 20000);
+  try {
+    dropWorker ??= new Worker(new URL("./drop-worker.js?v=2.1.1", import.meta.url), { type: "module" });
+  } catch {
+    fail("This browser can't run the drop test. Try a current version of Chrome, Edge, Firefox or Safari.");
+    return;
+  }
+  dropWorker.onerror = (e) => { e.preventDefault?.(); fail("The drop test couldn't load its physics engine from cdn.jsdelivr.net. Check your connection or any content blocker, then try again."); };
   dropWorker.onmessage = ({ data }) => {
     if (data.id !== dropId || run !== state.playing) return;
+    clearTimeout(timer);
     $("#drop").disabled = false;
+    if (data.error) { fail(`The drop test hit an error: ${esc(data.error)}`); return; }
     drop.result = { ...data, carton: r.carton, placed: r.placed };
     renderDrop();
     playDrop(run);
