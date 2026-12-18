@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3.4.0">
+<link rel="stylesheet" href="style.css?v=3.5.0">
 <style>
 .headline{padding:26px 0 26px;max-width:62em}
 .headline h1{margin:0;font-size:clamp(28px,3.4vw,44px);line-height:1.06;font-weight:500;font-stretch:118%;letter-spacing:-.015em;max-width:20em}
@@ -28,6 +28,13 @@ body{background:radial-gradient(90% 60% at 70% 0%,#1d2127 0%,var(--bg) 70%) no-r
 .progress i{display:block;height:100%;width:0;background:var(--safety);transition:width .15s}
 details.prices{flex-basis:100%}
 .comply{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink-2)}
+.upload{display:flex;gap:10px;align-items:center;font-size:13.5px}
+.upload label{cursor:pointer}
+.upload input{position:absolute;width:1px;height:1px;opacity:0}
+.upload a{color:var(--ink-2)}
+.upload-note{flex-basis:100%;margin:0;font-size:13.5px;color:var(--ink-2)}
+.upload-note .err{color:var(--bad);display:block;margin-top:4px}
+.upload-note button{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
 .comply input{accent-color:var(--accent)}
 details.prices summary{cursor:pointer;font-size:15px;font-weight:600}
 .price-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:10px;align-items:end;margin-top:10px}
@@ -102,6 +109,7 @@ tr.active td{background:rgba(233,162,59,.12)}
       <a href="./">Pack an order</a>
       <a href="lab.html" aria-current="page">Carton lab</a>
           <a href="robot.html">Robot packing</a>
+          <a href="trailer.html">Trailer loading</a>
     </nav>
     <a class="source" href="https://github.com/RamMallela/box-fit">Source on GitHub</a>
   </header>
@@ -118,7 +126,9 @@ tr.active td{background:rgba(233,162,59,.12)}
         <button type="button" data-n="20000" aria-pressed="false">20,000</button>
       </span></span>
     <button class="btn-quiet" type="button" id="reseed">New order history</button>
+    <span class="upload"><label class="btn-quiet" for="orders-file">Use your orders (CSV)</label><input type="file" id="orders-file" accept=".csv,text/csv"><a href="#" id="orders-template">Template</a></span>
     <label class="comply"><input type="checkbox" id="comply"> Must meet the EU 50% empty-space limit</label>
+    <p class="upload-note" id="upload-note" aria-live="polite" hidden></p>
     <span class="status num" id="status" aria-live="polite">Packing orders…</span>
     <details class="prices">
       <summary>Prices</summary>
@@ -191,7 +201,8 @@ tr.active td{background:rgba(233,162,59,.12)}
     <section class="sheet span2 method" aria-labelledby="method-h">
       <h2 id="method-h">How the lab works</h2>
       <ol>
-        <li><strong>Generate orders.</strong> <span id="sku-count">43</span> products, from paperbacks to board games, with long-tail popularity: a few products appear in most orders. Most orders have one or two items; related items often ship together.</li>
+        <li><strong>Generate orders, or use yours.</strong> Upload an order history as CSV (one row per order line: order_id, item, length_in, width_in, height_in, weight_lb, quantity, and optionally upright and fragile) and the lab runs on it instead. The file is read in your browser and never uploaded anywhere.</li>
+        <li><strong>Generated orders.</strong> <span id="sku-count">43</span> products, from paperbacks to board games, with long-tail popularity: a few products appear in most orders. Most orders have one or two items; related items often ship together.</li>
         <li><strong>Test every order against every size.</strong> 30 stock sizes, packed with the same engine as the other page: rotations, this-side-up, fragile and crush rules, a 50 lb limit. A size that dominates one that fits (at least as long, wide and tall) is known to fit without packing again.</li>
         <li><strong>Price every fit.</strong> Postage on billable weight (the larger of actual weight and L × W × H ÷ 139), cardboard by the carton's surface area, and void fill for the empty space.</li>
         <li><strong>Choose the sizes.</strong> Picking k sizes so each order ships in its cheapest stocked carton is the p-median problem, the same structure as facility location. Greedy construction adds the size that saves the most, k times; then swap improvement replaces any stocked size with any other while that lowers the total.</li>
@@ -203,6 +214,6 @@ tr.active td{background:rgba(233,162,59,.12)}
   <footer>Built by <a href="https://github.com/RamMallela">Ram Mallela</a>. The calculations run in your browser, in a background worker.</footer>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script type="module" src="lab-app.js?v=3.4.0"></script>
+<script type="module" src="lab-app.js?v=3.5.0"></script>
 </body>
 </html>

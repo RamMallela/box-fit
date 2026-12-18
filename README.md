@@ -10,8 +10,9 @@ Packaging decisions sit where three real pressures meet: carriers bill by size, 
 - **Protective packaging:** wrap, lining and fill planned for each item from how fragile it is, following carrier guidance, then packed at their real thickness.
 - **Packaging decision model:** a neural network, trained in PyTorch on 20,000 simulated shipments, predicts each item's damage risk in every packing option, so the page can pick the cheapest packing in shipping, materials and expected damage together. It runs in the browser.
 - **[Robot packing](https://rammallela.github.io/box-fit/robot.html):** items arrive on a conveyor one at a time, and a robot must place each before it sees the rest. Its policy was trained with deep reinforcement learning (PPO) and beats the standard heuristics. Watch it, or try to beat it yourself.
+- **[Trailer loading](https://rammallela.github.io/box-fit/trailer.html):** plan a 53 ft trailer for a multi-stop route: stops in delivery order, safe stacking, balanced sides, and axle weights legal on every leg, not just leaving the warehouse. Bring your own manifest as CSV.
 - **Drop test:** drop and shake the packed carton in a physics simulation and see what breaks.
-- **[Carton lab](https://rammallela.github.io/box-fit/lab.html):** decide which carton sizes a warehouse should stock, by packing 10,000 orders against 30 sizes and choosing the cheapest set, optionally only from sizes that meet the EU limit.
+- **[Carton lab](https://rammallela.github.io/box-fit/lab.html):** decide which carton sizes a warehouse should stock, by packing 10,000 orders (generated, or your own order history as CSV) against 30 sizes and choosing the cheapest set, optionally only from sizes that meet the EU limit.
 
 No install, no sign-up, no server: everything runs in your browser.
 
@@ -100,6 +101,28 @@ That's 4.8% more goods per carton than the best heuristic, and better on 66% of 
 
 **Beat the algorithm:** in "Your turn" you pack the same conveyor as the robot, aiming on a top-down heightmap, while it packs its own carton beside yours. Add `?seed=36` to the page's address to replay a particular conveyor.
 
+## Trailer loading
+
+<img src="assets/demo-trailer.gif" alt="A tractor and 53 ft trailer: pallets for four stops load nose first, then come off stop by stop while the axle scale updates; legal on every leg" width="720">
+
+A planner loading a trailer for several stores works to rules that interact:
+
+- **Stops:** the last stop goes in first, at the nose, so each stop's pallets come off at the doors without moving anyone else's.
+- **Floor and stacking:** 48 × 40 in pallets go two across, 15 rows. A pallet carries another only if it's stackable, the pair clears the 108 in roof, and the top one is lighter.
+- **Axles:** federal limits on the Interstate System are [34,000 lb per tandem and 80,000 lb gross](https://www.ecfr.gov/current/title-23/chapter-I/subchapter-G/part-658/section-658.17); a tractor's steer axle is usually rated 12,000 lb. Sliding the trailer tandems back shifts weight onto the tractor's drives, and how far back they can go is capped, at 40 ft from kingpin to rear axle in California.
+- **Every leg:** weight comes off at each stop, so axle loads change during the route. Unloading at the doors moves the remaining weight's balance forward, and the drives can get *heavier* after a delivery.
+
+Box Fit plans the load with the standard lever model of axle weights. For every slider hole and every position of the load, it checks every axle on every leg, then keeps the plan that's legal throughout, tight against the nose if possible, with the most headroom on the busiest axle. Pallets go left or right to keep the running totals level.
+
+| Sample | Pallets | Loaded as listed | Optimized |
+|---|---|---|---|
+| Grocery, 4 stops | 28, 40,550 lb | trailer tandem 178 lb over | legal; tandems at 40 ft 6 in (39 ft under the California rule) |
+| Beverages, heavy | 22, 44,320 lb | drives 1,912 lb over | legal; tandems forward to 36 ft, 18 in gap at the nose |
+| Building supplies | 14, 37,500 lb | drives 3,887 lb over | legal; dense pallets moved 102 in back over the tandems |
+| Retail, 6 stops | 36, 24,530 lb | legal | legal; 6 pairs stacked to fit 15 rows |
+
+Every optimized plan is balanced side to side within 20 lb. "Loaded as listed" means the manifest's order with the tandems in the middle of the slider, as a driver might find them. Upload your own manifest (stop, pallet_id, weight_lb, height_in, stackable, description); the page reads it in your browser and reports any bad rows by line.
+
 ## Drop test
 
 <img src="assets/demo-drop.gif" alt="A protected carton of wine glasses, each wrapped in bubble wrap inside a cushioned lining with air pillows, dropped flat, on an edge and on a corner, then vibrated: everything survives" width="640">
@@ -137,6 +160,8 @@ Eight well-chosen sizes do the job of the usual fourteen, and twelve save 4.2%: 
 
 You can change the number of orders, generate a new order history, or change the prices and watch the answer move.
 
+**Your own orders:** upload an order history as CSV (order_id, item, length_in, width_in, height_in, weight_lb, quantity, and optionally upright and fragile) and the lab runs on it instead of generated orders. It's read in your browser, never uploaded; bad rows are reported by line, and orders that no carton can hold are counted and left out.
+
 **Must meet the EU limit** makes the optimizer prefer, for every order, a carton within the 50% empty-space limit wherever any stock size allows one. It also shows how far that can go: at 8 sizes, compliance rises from 37% to 44% of orders for $0.80 more per order, and no assortment of these 30 sizes can get past about 53%, because small single-item orders have no compliant carton at all. That's the real-world case for mailers and made-to-measure boxes.
 
 ## How it works
@@ -164,7 +189,7 @@ You can change the number of orders, generate a new order history, or change the
 
 ## Tests
 
-`npm test` runs 72 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
+`npm test` runs 92 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
 
 - every packing of 400 generated orders, with all three strategies, obeys every rule: no overlaps, nothing outside the carton, no item resized or tipped, 75% support, nothing on fragile items, no crushing, 50 lb limit
 - Search never needs a bigger carton than either simple strategy
@@ -172,6 +197,8 @@ You can change the number of orders, generate a new order history, or change the
 - split orders keep every item and respect the weight limit
 - the assortment optimizer matches brute force; more sizes never cost more; nothing beats the floor
 - order generation is repeatable from its seed
+- trailer loading: axle loads add up to the gross; sliding the tandems moves weight the right way; every pallet is loaded exactly once, stops are in delivery order, stacks obey the rules; every optimized sample is legal on every leg and never worse than as listed; the California rule caps the slider; overfull manifests are reported, not forced
+- CSV: quoted fields, embedded commas and line breaks, byte-order marks; manifests and order histories round-trip, and bad rows are reported by line
 - robot packing: the JavaScript and Python environments agree on every candidate and feature; the learned policy replays exactly as in Python and beats best fit on conveyors from JavaScript's own generator; every candidate obeys the support, fragile and size rules; diverted items keep the conveyor moving
 - decision model: browser inference matches PyTorch to 1e-4; the shipped model's features match the browser's; feature rows are complete and finite for every option; decisions pick the lowest expected cost; must-comply mode stays within the EU limit whenever an option can; cushion curves are stiff for light items and bottom out for heavy ones; randomized handling is repeatable from its seed
 - protection: each class's plan keeps the design drop under its rating; more fragile never means less cushion; protected items stay inside the lining without overlapping; only products count as filled space; protected glassware that breaks bare survives the drop test, and so does every sample order
@@ -183,7 +210,7 @@ You need [Node.js](https://nodejs.org) 22 or newer for the tests. The site is pl
 
 ```bash
 npm install              # installs the physics engine for the tests
-npm test                 # 72 tests
+npm test                 # 92 tests
 npm run benchmark        # reproduce the numbers above
 cd docs && python -m http.server 8000   # then open http://localhost:8000
 ```
@@ -193,6 +220,7 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 - **Made-up data.** Products, orders and prices are invented for illustration. Postage is a simple per-pound rate, not any carrier's rate card or zones.
 - **Rectangular items only**, aligned with the carton walls; soft goods don't compress.
 - **A heuristic, not a proof**, except where it says so: packing is NP-hard. When Search's carton is above the floor, a smaller one might still work.
+- **Trailer weights are a model.** Tare weights are typical for a sleeper tractor and a 53 ft van, and the federal bridge formula and state exceptions aren't checked. Real loads go over a certified scale.
 - **The robot packs on a 1-inch grid**, with one item of lookahead and no buffer, and its stability rule is a support threshold rather than physics. See [training/robot/](training/robot/README.md).
 - **The damage-risk model learns from the simulation**, so it inherits the simulation's assumptions. See [training/](training/README.md) for its limits.
 - **The drop test is a model, not a lab test.** Items are rigid boxes; wrap, lining and fill are modeled as each item's cushion stiffness and as drag, not as individual bubbles and pillows; cushion stiffness and fragility ratings are typical values, not measured ones. Real packaging engineers use measured cushion curves and test to standards such as ISTA.
@@ -204,8 +232,8 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 - [x] **Protective packaging:** wrap, lining and fill planned per item from its fragility, packed at real thickness
 - [x] **Packaging decision model:** a neural network, trained in PyTorch on simulated drop tests, that prices each packing's damage risk and picks the cheapest overall; EU compliance in the lab
 - [x] **Robot packing:** items arrive on a conveyor one at a time; a deep reinforcement learning agent places them, against the heuristics and against you
-- [ ] **Trailer loading:** pallets in a truck, loaded by delivery stop under axle weight limits
-- [ ] Upload your own order history (CSV) to the lab
+- [x] **Trailer loading:** pallets in a truck, loaded by delivery stop under axle weight limits, legal on every leg
+- [x] Upload your own order history (CSV) to the lab, and your own manifest to trailer loading
 
 ## Layout
 
@@ -220,6 +248,9 @@ docs/model/          the exported network (JSON)
 docs/decide.js       cost model and the packaging decision
 docs/robot.js        robot packing cell: heightmap, legal placements, heuristics, learned policy
 docs/robot-app.js    Robot packing page: watch mode and Beat the algorithm
+docs/trailer.js      trailer loading: axle model, stacking, stop order, slider and load position search
+docs/trailer-app.js  Trailer loading page
+docs/csv.js          CSV reader and writer (uploads and templates)
 docs/droptest.js     drop test physics and damage model (cannon-es)
 docs/drop-worker.js  runs the drop test off the main thread
 docs/viewer.js       3D carton viewer and drop playback (three.js)

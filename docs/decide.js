@@ -12,9 +12,9 @@
 //
 // All prices are illustrative, not any carrier's or supplier's.
 
-import { packOption, OPTIONS, OPTION_ORDER, classOf, CLASSES } from "./protection.js?v=3.4.0";
-import { itemFeatures } from "./features.js?v=3.4.0";
-import { DIM_DIVISOR } from "./packer.js?v=3.4.0";
+import { packOption, OPTIONS, OPTION_ORDER, classOf, CLASSES } from "./protection.js?v=3.5.0";
+import { itemFeatures } from "./features.js?v=3.5.0";
+import { DIM_DIVISOR } from "./packer.js?v=3.5.0";
 
 export const COSTS = {
   postageBase: 8.5,          // $ for the first billable pound (same rate as the lab)

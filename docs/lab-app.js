@@ -1,5 +1,5 @@
-import { generateOrders, packForDisplay, CANDIDATES, CATALOG, PRICES } from "./lab.js?v=3.4.0";
-import { createViewer } from "./viewer.js?v=3.4.0";
+import { generateOrders, packForDisplay, CANDIDATES, CATALOG, PRICES, readOrders, ordersCSV } from "./lab.js?v=3.5.0";
+import { createViewer } from "./viewer.js?v=3.5.0";
 
 const $ = (s) => document.querySelector(s);
 const money = (x) => `$${x.toFixed(2)}`;
@@ -7,12 +7,12 @@ const pct = (x, d = 0) => `${(x * 100).toFixed(d)}%`;
 const int = (x) => Math.round(x).toLocaleString("en-US");
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-const state = { n: 10000, seed: 2026, prices: { ...PRICES }, comply: false, k: 8, result: null, orders: null, example: null, running: false };
+const state = { n: 10000, seed: 2026, upload: null, prices: { ...PRICES }, comply: false, k: 8, result: null, orders: null, example: null, running: false };
 $("#sku-count").textContent = CATALOG.length;
 
 /* ---------- Worker ---------- */
 
-const worker = new Worker(new URL("./lab-worker.js?v=3.4.0", import.meta.url), { type: "module" });
+const worker = new Worker(new URL("./lab-worker.js?v=3.5.0", import.meta.url), { type: "module" });
 worker.onmessage = ({ data }) => {
   if (data.type === "progress") {
     $("#progress i").style.width = `${Math.round(data.p * 100)}%`;
@@ -22,9 +22,11 @@ worker.onmessage = ({ data }) => {
   state.running = false;
   state.result = data.result;
   $("#progress").style.visibility = "hidden";
+  const n = data.used ?? state.n;
   $("#status").textContent = data.repriced
-    ? `Repriced ${int(state.n)} orders in ${(data.totalMs / 1000).toFixed(1)} s.`
-    : `Packed ${int(state.n)} orders against ${CANDIDATES.length} sizes (${int(data.packs)} packing runs) and chose 12 assortments in ${(data.totalMs / 1000).toFixed(1)} s.`;
+    ? `Repriced ${int(state.result.n)} orders in ${(data.totalMs / 1000).toFixed(1)} s.`
+    : `Packed ${int(n)} ${state.upload ? "of your" : ""} orders against ${CANDIDATES.length} sizes (${int(data.packs)} packing runs) and chose 12 assortments in ${(data.totalMs / 1000).toFixed(1)} s.` +
+      (data.dropped ? ` ${int(data.dropped)} order${data.dropped > 1 ? "s" : ""} that no candidate carton holds were left out.` : "");
   setBusy(false);
   render();
 };
@@ -36,20 +38,60 @@ worker.onerror = () => {
 
 function run() {
   state.running = true;
-  state.orders = generateOrders(state.n, state.seed);
+  state.example = null;
+  state.orders = state.upload ? state.upload.orders : generateOrders(state.n, state.seed);
   setBusy(true);
   $("#progress").style.visibility = "visible";
   $("#progress i").style.width = "0";
-  worker.postMessage({ type: "run", n: state.n, seed: state.seed, prices: state.prices, comply: state.comply });
+  worker.postMessage({ type: "run", n: state.n, seed: state.seed, prices: state.prices, comply: state.comply, orders: state.upload ? state.upload.orders : undefined });
 }
+
+/* ---------- Your own orders ---------- */
+
+$("#orders-template").addEventListener("click", (e) => {
+  e.preventDefault();
+  const blob = new Blob([ordersCSV(generateOrders(50, 7))], { type: "text/csv" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "box-fit-orders-template.csv" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("#orders-file").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f || state.running) return;
+  const note = $("#upload-note");
+  note.hidden = false;
+  if (f.size > 25e6) { note.innerHTML = `<span class="err">That file is over 25 MB. Try a sample of your orders.</span>`; return; }
+  const { orders, errors, skipped } = readOrders(await f.text());
+  const errs = errors.slice(0, 5).map((x) => `<span class="err">${esc(x)}</span>`).join("") + (errors.length > 5 ? `<span class="err">…and more.</span>` : "");
+  if (orders.length < 20) {
+    note.innerHTML = `${esc(f.name)}: ${orders.length ? `only ${orders.length} usable order${orders.length > 1 ? "s" : ""}` : "no usable orders"}; the lab needs at least 20.${errs}`;
+    return;
+  }
+  state.upload = { name: f.name, orders };
+  state.n = orders.length;
+  note.innerHTML = `Using <strong>${esc(f.name)}</strong>: ${int(orders.length)} orders.` +
+    (skipped ? ` ${int(skipped)} ${skipped > 1 ? "orders" : "order"} with an item bigger than the largest carton, or over 50 lb, ${skipped > 1 ? "were" : "was"} left out.` : "") +
+    ` <button type="button" id="use-generated">Use generated orders instead</button>${errs}`;
+  run();
+});
+$("#upload-note").addEventListener("click", (e) => {
+  if (e.target.id !== "use-generated" || state.running) return;
+  state.upload = null;
+  state.n = +document.querySelector("#n-seg button[aria-pressed=true]").dataset.n;
+  $("#upload-note").hidden = true;
+  run();
+});
 
 function setBusy(b) {
   document.querySelectorAll("#n-seg button, #reseed, #prices button, #comply").forEach((x) => (x.disabled = b));
+  // Sample size and reseeding only apply to generated orders.
+  if (!b && state.upload) document.querySelectorAll("#n-seg button, #reseed").forEach((x) => (x.disabled = true));
 }
 
 $("#n-seg").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-n]");
-  if (!b || state.running || +b.dataset.n === state.n) return;
+  if (!b || state.running || state.upload || +b.dataset.n === state.n) return;
   state.n = +b.dataset.n;
   document.querySelectorAll("#n-seg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
   run();

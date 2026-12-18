@@ -33,8 +33,9 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     notice.innerHTML = "<p>The 3D view couldn't load. Check your connection and refresh; every number on the page still works.</p>";
     host.append(notice);
     const noop = () => {};
-    const liveNoop = { queue: noop, place: () => Promise.resolve(), divert: () => Promise.resolve(), ghost: noop, draw: noop, cartonAt: noop };
-    return { show: noop, snapshot: noop, play: noop, stop: noop, showCount: noop, playDrop: () => Promise.resolve(), live: () => liveNoop, count: () => 0, hideHint: noop, stopIdle: noop };
+    const liveNoop = { queue: noop, place: () => Promise.resolve(), divert: () => Promise.resolve(), ghost: noop, draw: noop, cartonAt: noop, count: () => 0, onBelt: () => 0 };
+    const truckNoop = { slider: noop, load: () => Promise.resolve(), unload: () => Promise.resolve(), setLoads: noop, draw: noop };
+    return { show: noop, snapshot: noop, play: noop, stop: noop, showCount: noop, playDrop: () => Promise.resolve(), live: () => liveNoop, truck: () => truckNoop, count: () => 0, hideHint: noop, stopIdle: noop };
   }
 
   /* ---------- Renderer, camera, light ---------- */
@@ -1017,6 +1018,226 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     return api;
   }
 
+  /* ---------- Truck and trailer ---------- */
+
+  const paint = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.45, metalness: 0.5 });   // trailer skin
+  const cabPaint = new THREE.MeshStandardMaterial({ color: 0x2f5f8f, roughness: 0.35, metalness: 0.55 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xe6e9ec, roughness: 0.15, metalness: 0.95 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.85 });
+  const tire = new THREE.MeshStandardMaterial({ color: 0x151719, roughness: 0.85 });
+  const deck = new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.85 });
+  const palletWood = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 0.9 });
+  const film = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false });
+  const stopColor = (k) => new THREE.Color(css(`--s${((k - 1) % 8) + 1}`) || "#888");
+  const stopMats = new Map();
+  function stopMat(k) {
+    if (!stopMats.has(k)) {
+      const cv = Object.assign(document.createElement("canvas"), { width: 256, height: 256 }), g = cv.getContext("2d");
+      g.fillStyle = "#" + stopColor(k).getHexString(); g.fillRect(0, 0, 256, 256);
+      // Carton seams under the film.
+      g.strokeStyle = "rgba(0,0,0,.25)"; g.lineWidth = 3;
+      for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+      g.fillStyle = "rgba(255,255,255,.92)"; g.font = "700 54px Archivo, -apple-system, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`STOP ${k}`, 128, 128);
+      stopMats.set(k, new THREE.MeshStandardMaterial({ map: canvasTexture(cv), roughness: 0.75 }));
+    }
+    return stopMats.get(k);
+  }
+  const wheel = (r, w) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 28), tire); m.rotation.x = Math.PI / 2; m.castShadow = true; return m; };
+  function axle(x, zHalf, r, dual, parent) {
+    const g = new THREE.Group();
+    g.position.set(x, r, 0);
+    for (const sz of [-1, 1]) {
+      const n = dual ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const w = wheel(r, 10);
+        w.position.z = sz * (zHalf - 6 - i * 11);
+        g.add(w);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.45, r * 0.45, 10.4, 20), chrome);
+        hub.rotation.x = Math.PI / 2;
+        hub.position.z = w.position.z;
+        g.add(hub);
+      }
+    }
+    parent.add(g);
+    return g;
+  }
+  function labelSprite() {
+    const cv = Object.assign(document.createElement("canvas"), { width: 512, height: 160 });
+    const tex = new THREE.CanvasTexture(cv);
+    tex.encoding = THREE.sRGBEncoding;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    sp.renderOrder = 20;
+    sp.scale.set(170, 53, 1);
+    sp.userData.draw = (title, value, state) => {
+      const g = cv.getContext("2d");
+      g.clearRect(0, 0, 512, 160);
+      g.fillStyle = "rgba(16,19,23,.86)";
+      g.beginPath(); g.roundRect ? g.roundRect(4, 4, 504, 152, 26) : g.rect(4, 4, 504, 152); g.fill();
+      g.fillStyle = state === "over" ? "#f0604d" : state === "near" ? "#e9a23b" : "#4cc38a";
+      g.fillRect(4, 4, 14, 152);
+      g.fillStyle = "#aab4be"; g.font = "500 34px Archivo, -apple-system, sans-serif"; g.fillText(title, 38, 56);
+      g.fillStyle = "#f2f4f6"; g.font = "600 52px Archivo, -apple-system, sans-serif"; g.fillText(value, 38, 124);
+      tex.needsUpdate = true;
+    };
+    return sp;
+  }
+
+  /**
+   * A tractor and 53 ft trailer with a load plan. spec: { trailer, kingpin, spread, deckHeight }.
+   * Returns { load(rows, rear), setLoads(loads, limits), unload(stop), draw }.
+   * Rows are pallets rows from trailer.js: { x (center from the nose), left, right } with units of pallets.
+   */
+  function truck(spec) {
+    stop();
+    clear();
+    last = null;
+    const T = spec.trailer, deckH = spec.deckHeight ?? 50, Lt = T.length + 6, Wt = T.width + 4;
+    const root = new THREE.Group();
+    world.add(root);
+    groups.push(root);
+    const noseX = -Lt / 2 + 3; // world x of the inside nose wall
+    const tx = (x) => noseX + x;
+    // Trailer body: floor, nose wall, the far side wall with posts, rails outlining the near side.
+    const body = new THREE.Group();
+    root.add(body);
+    boxAt(deck, Lt, 3, Wt, 0, deckH - 1.5, 0, body);
+    boxAt(steel, Lt, 8, Wt, 0, deckH - 7, 0, body).castShadow = true; // floor frame
+    boxAt(paint, 3, T.height + 4, Wt, -Lt / 2 + 1.5, deckH + T.height / 2, 0, body);
+    const far = boxAt(paint, Lt, T.height + 4, 2, 0, deckH + T.height / 2, -Wt / 2, body);
+    far.material = paint;
+    for (let x = -Lt / 2 + 24; x < Lt / 2; x += 24) boxAt(alu, 2.2, T.height, 1.4, x, deckH + T.height / 2, -Wt / 2 + 1.6, body).castShadow = false;
+    for (const y of [deckH + T.height + 2, deckH + 1]) boxAt(alu, Lt, 3, 3, 0, y, Wt / 2 - 1.5, body);
+    boxAt(alu, Lt, 3, 3, 0, deckH + T.height + 2, -Wt / 2 + 1.5, body);
+    for (const x of [-Lt / 2 + 1.5, Lt / 2 - 1.5]) boxAt(alu, 3, T.height + 4, 3, x, deckH + T.height / 2, Wt / 2 - 1.5, body);
+    // Door frame at the rear, doors swung open against the sides.
+    boxAt(steel, 4, T.height + 8, Wt + 4, Lt / 2 + 1, deckH + T.height / 2, 0, body).material = alu;
+    // Landing gear.
+    for (const sz of [-1, 1]) boxAt(steel, 4, deckH - 8, 4, noseX + 90, (deckH - 8) / 2, sz * (Wt / 2 - 14), body);
+    // Trailer tandem on its slider.
+    const tandem = new THREE.Group();
+    root.add(tandem);
+    const r = 20;
+    const a1 = axle(0, Wt / 2, r, true, tandem), a2 = axle(-spec.spread, Wt / 2, r, true, tandem);
+    boxAt(steel, spec.spread + 40, 6, Wt - 30, -spec.spread / 2, deckH - 14, 0, tandem);
+    // Tractor: frame, hood, cab and sleeper, fuel tanks, steer and drive axles.
+    const tractor = new THREE.Group();
+    root.add(tractor);
+    const kp = tx(spec.kingpin);
+    const drivesX = kp + 10, steerX = kp - 215;
+    boxAt(steel, 260, 10, 36, kp - 100, 30, 0, tractor);
+    boxAt(steel, 34, 6, 50, kp, deckH - 12, 0, tractor); // fifth wheel plate
+    axle(drivesX, 50, r, true, tractor); axle(drivesX - 52, 50, r, true, tractor);
+    axle(steerX, 48, r, false, tractor);
+    const hood = boxAt(cabPaint, 70, 46, 86, steerX - 14, 64, 0, tractor);
+    hood.material = cabPaint;
+    boxAt(cabPaint, 70, 70, 98, steerX + 58, 92, 0, tractor);
+    boxAt(cabPaint, 64, 86, 98, steerX + 125, 100, 0, tractor);
+    boxAt(glass, 4, 30, 84, steerX + 24, 108, 0, tractor);
+    for (const sz of [-1, 1]) { const tank = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 56, 24), chrome); tank.rotation.z = Math.PI / 2; tank.position.set(steerX + 75, 30, sz * 44); tank.castShadow = true; tractor.add(tank); }
+    for (const sz of [-1, 1]) { const stack = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 70, 12), chrome); stack.position.set(steerX + 94, 120, sz * 50); tractor.add(stack); }
+    boxAt(chrome, 6, 30, 90, steerX - 50, 48, 0, tractor); // bumper and grille
+    // Scale labels above each axle group.
+    const labels = { steer: labelSprite(), drives: labelSprite(), trailer: labelSprite() };
+    labels.steer.position.set(steerX, 230, 0);
+    labels.drives.position.set(drivesX - 26, 230, 0);
+    for (const sp of Object.values(labels)) root.add(sp);
+    root.add(labels.trailer);
+    const span = Lt + 300;
+    view.span = span;
+    // Nearly side-on, the whole rig between the two panels; draw far enough for the long view.
+    view.theta = -0.2; view.phi = 1.17; view.dist = span * 2.35;
+    view.target.set(-75, 70, 0);
+    camera.far = span * 8;
+    camera.updateProjectionMatrix();
+    lightFor(span * 0.55);
+    stopIdle();
+
+    let palletMeshes = [];
+    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const tween = (ms, f) => new Promise((resolve) => {
+      if (reducedMotion || ms <= 0) { f(1); draw(); resolve(); return; }
+      const t0 = performance.now();
+      const tick = (now) => { const t = Math.min(1, (now - t0) / ms); f(ease(t)); draw(); if (t < 1) requestAnimationFrame(tick); else resolve(); };
+      requestAnimationFrame(tick);
+    });
+    function palletMesh(u, x, zSide) {
+      const g = new THREE.Group();
+      let y = deckH;
+      for (const p of u.pallets) {
+        const base = boxAt(palletWood, 40, 5, 48, 0, y + 2.5, 0, g);
+        base.receiveShadow = true;
+        const h = Math.max(4, p.height - 5);
+        const load = new THREE.Mesh(new THREE.BoxGeometry(38, h, 46), stopMat(p.stop));
+        load.position.y = y + 5 + h / 2;
+        load.castShadow = true; load.receiveShadow = true;
+        g.add(load);
+        const wrap = new THREE.Mesh(new THREE.BoxGeometry(38.6, h + 0.6, 46.6), film);
+        wrap.position.copy(load.position);
+        wrap.raycast = () => {};
+        g.add(wrap);
+        load.userData = { item: { name: `${p.desc}, stop ${p.stop}: ${p.weight.toLocaleString("en-US")} lb, ${p.height} in tall${p.stackable ? ", stackable" : ""}` } };
+        meshes.push(load);
+        y += p.height;
+      }
+      g.position.set(tx(x), 0, zSide * (PALLET_ACROSS / 2 + 0.5));
+      g.userData.stop = u.stop;
+      return g;
+    }
+    const PALLET_ACROSS = 48;
+    const api = {
+      /** Positions the trailer tandem: rear axle `rear` inches behind the kingpin. */
+      slider(rear) {
+        tandem.position.set(kp + rear, 0, 0);
+        labels.trailer.position.set(kp + rear - spec.spread / 2, 230, 0);
+        draw();
+      },
+      /** Shows the plan's pallets; with animate, they go in nose first, as they would be loaded. */
+      async load(rows, { animate = false, speed = 1 } = {}) {
+        for (const m of palletMeshes) root.remove(m);
+        palletMeshes = [];
+        meshes.length = 0;
+        const items = [];
+        for (const r of rows) {
+          if (r.left) items.push([r.left, r.x, -1]);
+          if (r.right) items.push([r.right, r.x, 1]);
+        }
+        for (const [u, x, side] of items) {
+          const m = palletMesh(u, x, side);
+          root.add(m);
+          palletMeshes.push(m);
+          if (animate && !reducedMotion) {
+            const to = m.position.x, from = tx(TRAILER_LEN) + 80;
+            m.position.x = from;
+            await tween(260 / speed, (t) => (m.position.x = from + (to - from) * t));
+          }
+        }
+        draw();
+      },
+      /** Takes one stop's pallets out of the doors. */
+      async unload(stopNo, { speed = 1 } = {}) {
+        const out = palletMeshes.filter((m) => m.userData.stop === stopNo);
+        const doors = tx(TRAILER_LEN) + 90;
+        await Promise.all(out.map((m, i) => { const from = m.position.x; return new Promise((res) => setTimeout(() => tween(380 / speed, (t) => { m.position.x = from + (doors - from) * t; m.position.y = -t * 8; }).then(res), (i * 60) / speed)); }));
+        for (const m of out) root.remove(m);
+        palletMeshes = palletMeshes.filter((m) => !out.includes(m));
+        draw();
+      },
+      /** Writes the axle loads on the labels: green, amber within 3% of the limit, red over. */
+      setLoads(loads, limits) {
+        const fmt = (v) => `${Math.round(v).toLocaleString("en-US")} lb`;
+        for (const [k, name] of [["steer", "Steer"], ["drives", "Drives"], ["trailer", "Trailer tandem"]]) {
+          const u = loads[k] / limits[k];
+          labels[k].userData.draw(`${name} / ${(limits[k] / 1000).toFixed(0)}k`, fmt(loads[k]), u > 1.0001 ? "over" : u > 0.97 ? "near" : "ok");
+        }
+        draw();
+      },
+      draw,
+    };
+    const TRAILER_LEN = T.length;
+    return api;
+  }
+
   /* ---------- Input ---------- */
 
   const pointers = new Map();
@@ -1081,5 +1302,5 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
     tip.style.opacity = 1;
   }
 
-  return { show, snapshot, play, stop, showCount, playDrop, live, count: () => meshes.length, hideHint: () => (hint.style.opacity = 0), stopIdle };
+  return { show, snapshot, play, stop, showCount, playDrop, live, truck, count: () => meshes.length, hideHint: () => (hint.style.opacity = 0), stopIdle };
 }

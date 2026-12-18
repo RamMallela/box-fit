@@ -9,7 +9,8 @@
 //
 // All products, orders and prices here are made up for illustration.
 
-import { tryCarton, ruledOut, expand, stats, rng, vol, DIM_DIVISOR } from "./packer.js?v=3.4.0";
+import { tryCarton, ruledOut, expand, stats, rng, vol, DIM_DIVISOR } from "./packer.js?v=3.5.0";
+import { readTable, toCSV, yes } from "./csv.js?v=3.5.0";
 
 /** Products: typical retail package sizes in inches, weights in pounds, retail values in dollars, and fragility. */
 export const CATALOG = [
@@ -323,3 +324,56 @@ export function analyze(M, orders, maxK = 12) {
   return { n: M.n, bound, standard: { set: STANDARD_14, ...standard }, byK, achievable: achievable / M.n, comply: !!M.comply };
 }
 
+
+/* ---------- Your own order history ---------- */
+
+export const ORDER_COLUMNS = ["order_id", "item", "length_in", "width_in", "height_in", "weight_lb", "quantity", "upright", "fragile"];
+
+/** An order history as CSV: the template download, and a way to export generated orders. */
+export function ordersCSV(orders) {
+  const rows = [ORDER_COLUMNS];
+  for (const o of orders) for (const l of o.lines) rows.push([o.id, l.name, l.l, l.w, l.h, l.weight, l.qty ?? 1, l.upright ? "yes" : "", l.fragile ? "yes" : ""]);
+  return toCSV(rows);
+}
+
+const largest = CANDIDATES.reduce((a, c) => (vol(c) > vol(a) ? c : a));
+const fitsLargest = (l) => {
+  const d = [l.l, l.w, l.h].sort((a, b) => a - b), c = [largest.l, largest.w, largest.h].sort((a, b) => a - b);
+  return d.every((v, i) => v <= c[i] + 1e-9);
+};
+
+/**
+ * Reads an order history CSV: one row per order line. Returns { orders, errors, skipped }.
+ * Required columns: order_id, length_in, width_in, height_in, weight_lb. Optional: item, quantity
+ * (default 1), upright and fragile (yes/no). Lines with bad values are reported and left out; orders
+ * with an item bigger than the largest candidate carton, or over 50 lb, are left out and counted.
+ */
+export function readOrders(text, { maxOrders = 50000 } = {}) {
+  const { header, records } = readTable(text);
+  const errors = [];
+  for (const col of ["order_id", "length_in", "width_in", "height_in", "weight_lb"]) if (!header.includes(col)) errors.push(`The header needs an "${col}" column. Expected columns: ${ORDER_COLUMNS.join(", ")}.`);
+  if (errors.length) return { orders: [], errors, skipped: 0 };
+  const byId = new Map();
+  for (const r of records) {
+    const [l, w, h, weight] = ["length_in", "width_in", "height_in", "weight_lb"].map((k) => Number(r[k]));
+    const qty = r.quantity === undefined || r.quantity === "" ? 1 : Number(r.quantity);
+    const bad = [];
+    if (!r.order_id) bad.push("order_id is empty");
+    if (![l, w, h].every((v) => v > 0 && v <= 120)) bad.push("length_in, width_in and height_in should be between 0 and 120");
+    if (!(weight >= 0 && weight <= 150)) bad.push("weight_lb should be between 0 and 150");
+    if (!Number.isInteger(qty) || qty < 1 || qty > 100) bad.push("quantity should be a whole number from 1 to 100");
+    if (bad.length) { if (errors.length < 50) errors.push(`Line ${r._line}: ${bad.join("; ")}.`); continue; }
+    if (!byId.has(r.order_id)) byId.set(r.order_id, []);
+    byId.get(r.order_id).push({ name: r.item || "Item", l, w, h, weight, qty, upright: yes(r.upright), fragile: yes(r.fragile) });
+  }
+  let skipped = 0;
+  const orders = [];
+  for (const [id, lines] of byId) {
+    const weight = lines.reduce((s, x) => s + x.weight * x.qty, 0);
+    if (!lines.every(fitsLargest) || weight > 50) { skipped++; continue; }
+    if (orders.length >= maxOrders) { errors.push(`Only the first ${maxOrders.toLocaleString("en-US")} orders are used.`); break; }
+    orders.push({ id: orders.length + 1, ref: id, lines });
+  }
+  if (!records.length) errors.push("The file has a header but no rows.");
+  return { orders, errors, skipped };
+}
