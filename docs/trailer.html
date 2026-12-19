@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Box Fit: trailer loading</title>
-<meta name="description" content="Plan a 53 ft trailer for a multi-stop route: stops in delivery order, safe stacking, balanced sides, and axle weights legal on every leg.">
+<meta name="description" content="Plan a trailer for a multi-stop route: stops in delivery order, safe stacking, balanced sides, and axle weights legal on every leg, for the trailer, tractor and rules you pick.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 3 29 9.5v13L16 29 3 22.5v-13z' fill='%23C9955A'/><path d='M3 9.5 16 16l13-6.5M16 16v13' stroke='%237A4E22' stroke-width='1.6' fill='none'/><path d='M9.5 6.2 22.6 12.8v4' stroke='%23F2C230' stroke-width='2.6' fill='none'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3.5.0">
+<link rel="stylesheet" href="style.css?v=3.6.0">
 <style>
 [hidden]{display:none!important}
 .stage{position:relative;height:max(740px,100vh);overflow:hidden;
@@ -26,8 +26,8 @@
 .title{position:absolute;top:78px;z-index:2;text-shadow:0 1px 18px rgba(0,0,0,.6);max-width:540px;pointer-events:none}
 .title h1{margin:0;font-size:clamp(26px,2.6vw,36px);line-height:1.08;font-weight:500;font-stretch:118%;letter-spacing:-.015em}
 .title p{margin:10px 0 0;color:var(--ink-2);font-size:15px;max-width:33em}
-.panel{position:absolute;top:78px;width:340px;z-index:2}
-.manifest{position:absolute;bottom:22px;width:320px;z-index:2;max-height:calc(100% - 360px);display:flex;flex-direction:column;overflow:hidden}
+.panel{position:absolute;top:78px;width:340px;z-index:2;max-height:calc(100% - 100px);overflow:auto;scrollbar-width:thin}
+.manifest{position:absolute;bottom:22px;width:340px;z-index:2;max-height:calc(100% - 330px);display:flex;flex-direction:column;overflow:hidden}
 .dock{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;z-index:3;padding:8px 10px 8px 12px;border-radius:999px}
 #caption{max-width:min(560px,calc(100% - 40px))}
 
@@ -54,8 +54,26 @@
 .facts{list-style:none;margin:0;padding:6px 18px 14px;border-top:1px solid var(--line)}
 .facts li{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:5px 0}
 .facts li span:first-child{color:var(--muted)}
-.check{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2);padding:10px 18px 0}
-.check input{accent-color:var(--accent)}
+.setup{margin:12px 16px 0;border:1px solid var(--line-2);border-radius:12px;background:rgba(255,255,255,.03)}
+.setup summary{display:flex;flex-direction:column;gap:2px;padding:9px 34px 9px 12px;cursor:pointer;list-style:none;position:relative;font-size:13px}
+.setup summary::-webkit-details-marker{display:none}
+.setup summary::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:translateY(-70%) rotate(45deg);transition:transform .15s}
+.setup[open] summary::after{transform:translateY(-30%) rotate(-135deg)}
+.setup summary .k{color:var(--muted);font-size:12px}
+.setup summary .sum{color:var(--ink)}
+.setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 12px 12px}
+.setup-grid .wide{grid-column:1 / -1}
+.setup-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.setup-grid select,.setup-grid input[type=number],.ed-body input[type=number],.ed-body input[type=text],.ed-body select{background:rgba(255,255,255,.06);border:1px solid var(--line-2);border-radius:8px;color:var(--ink);font:inherit;font-size:13px;padding:5px 8px;min-width:0}
+.setup-grid select option,.ed-body select option{background:#1b1f25}
+.setup-grid .fuel{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:10px}
+.setup-grid .fuel input{grid-column:1;accent-color:var(--accent)}
+.setup-grid .fuel output{grid-column:2;color:var(--ink);font-size:13px;font-variant-numeric:tabular-nums}
+.setup-grid .fuel{grid-template-rows:auto auto}
+.custom{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.custom .check-in{flex-direction:row;align-items:center;gap:8px;color:var(--ink-2);align-self:end;padding-bottom:6px}
+.custom .check-in input{accent-color:var(--accent)}
+.setup-note{margin:0;font-size:12px;color:var(--muted);line-height:1.45}
 
 .manifest h2{font-size:14px;margin:0;font-weight:600;padding:14px 16px 8px}
 .samples{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px}
@@ -70,6 +88,34 @@
 .upload input{position:absolute;width:1px;height:1px;opacity:0}
 .upload a{color:var(--ink-2)}
 .errors{color:var(--bad);font-size:12.5px;padding:0 16px 10px;margin:0;max-height:120px;overflow:auto}
+.errors:empty{display:none}
+.editor{position:absolute;top:78px;bottom:96px;width:540px;z-index:3;display:flex;flex-direction:column;overflow:hidden}
+.ed-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px 16px 4px}
+.ed-head h2{font-size:16px;margin:0;font-weight:600}
+.editor .m{color:var(--muted);font-size:12.5px;margin:3px 0 0}
+.ed-intro{padding:0 16px 8px}
+.ed-body{flex:1;overflow:auto;padding:0 16px;border-top:1px solid var(--line);scrollbar-width:thin}
+.ed-stop{padding:10px 0 12px;border-bottom:1px solid var(--line)}
+.ed-stop header{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600}
+.ed-stop header .m{font-weight:400;margin:0}
+.ed-stop header .dot{width:10px;height:10px;border-radius:3px}
+.ed-stop header button{margin-left:auto}
+.ed-x{background:none;border:1px solid transparent;color:var(--muted);border-radius:6px;padding:2px 7px;font-size:12.5px;cursor:pointer}
+.ed-x:hover{color:var(--ink);border-color:var(--line-2)}
+.ed-rows{width:100%;border-collapse:collapse;margin-top:6px;font-size:12.5px}
+.ed-rows th{font-weight:400;color:var(--muted);font-size:11.5px;padding:2px 6px 4px 0;border:0;text-align:left}
+.ed-rows td{padding:2px 6px 2px 0;border:0;vertical-align:middle}
+.ed-rows input[type=text]{width:100%}
+.ed-rows input[type=number]{width:74px}
+.ed-rows input[type=checkbox]{accent-color:var(--accent)}
+.ed-rows input.bad{border-color:var(--bad)}
+.ed-add{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
+.ed-add select{flex:1}
+.ed-add input{width:52px}
+.ed-foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line);font-size:12.5px}
+.ed-foot input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.ed-foot a{color:var(--ink-2)}
+.ed-foot label{cursor:pointer}
 
 .wrap{max-width:1320px;margin:0 auto;padding:0 28px 40px}
 .below{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin:22px 0}
@@ -93,7 +139,8 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 30px}
   .overlay-top{position:relative}
   .title{position:relative;top:auto;left:auto;padding:8px 16px 12px;max-width:none}
   .scrim{display:none}
-  .panel,.manifest{position:static;width:auto;max-height:none;margin:14px 16px 0}
+  .panel,.manifest,.editor{position:static;width:auto;max-height:none;margin:14px 16px 0}
+  .editor .ed-body{max-height:60vh}
   .dock{position:static;transform:none;margin:14px 16px 0;justify-content:center;flex-wrap:wrap;border-radius:var(--radius)}
   .below{grid-template-columns:minmax(0,1fr)}
 }
@@ -132,7 +179,24 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 30px}
         <button type="button" data-s="optimized" aria-pressed="true">Optimized</button>
         <button type="button" data-s="listed" aria-pressed="false">As listed</button>
       </div>
-      <label class="check"><input type="checkbox" id="california"> California: tandems at most 40 ft behind the kingpin</label>
+      <details class="setup" id="setup">
+        <summary><span class="k">Truck and rules</span><span class="sum" id="setup-sum"></span></summary>
+        <div class="setup-grid">
+          <label>Trailer<select id="eq-trailer"></select></label>
+          <label>Tractor<select id="eq-tractor"></select></label>
+          <label class="wide fuel">Fuel in the tanks<input type="range" id="eq-fuel" min="0" max="100" step="5" value="100"><output id="fuel-out" for="eq-fuel">100%</output></label>
+          <label class="wide">Rules<select id="eq-rules"></select></label>
+          <div class="custom wide" id="custom" hidden>
+            <label>Steer axle, lb<input type="number" id="c-steer" min="1000" max="40000" step="100"></label>
+            <label>Drive tandem, lb<input type="number" id="c-drives" min="1000" max="60000" step="100"></label>
+            <label>Trailer tandem, lb<input type="number" id="c-trailer" min="1000" max="60000" step="100"></label>
+            <label>Gross, lb<input type="number" id="c-gross" min="10000" max="200000" step="500"></label>
+            <label>Kingpin to rear axle, ft<input type="number" id="c-kpra" min="30" max="45" step="0.5" placeholder="no limit"></label>
+            <label class="check-in"><input type="checkbox" id="c-bridge"> Bridge formula</label>
+          </div>
+          <p class="setup-note wide" id="setup-note"></p>
+        </div>
+      </details>
       <div class="verdict-box"><div class="big" id="verdict">–</div><p id="verdict-sub"></p></div>
       <div class="legs" id="legs" role="group" aria-label="Leg of the route"></div>
       <div class="gauges" id="gauges"></div>
@@ -145,9 +209,26 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 30px}
       <ul class="stops num" id="stops"></ul>
       <p class="errors" id="errors" role="alert"></p>
       <div class="upload">
+        <button class="btn-quiet" type="button" id="build">Build your own</button>
         <label class="btn-quiet" for="file">Upload a CSV</label><input type="file" id="file" accept=".csv,text/csv">
-        <a href="#" id="template">Download the template</a>
+        <a href="#" id="template">CSV template</a>
       </div>
+    </aside>
+
+    <aside class="editor glass edge-l" id="editor" aria-labelledby="ed-h" hidden>
+      <div class="ed-head">
+        <div><h2 id="ed-h">Build your own load</h2><p class="m" id="ed-sum"></p></div>
+        <button class="btn" type="button" id="ed-done">Done</button>
+      </div>
+      <p class="m ed-intro">Stop 1 is the first delivery. Every change replans the trailer straight away.</p>
+      <div class="ed-body" id="ed-body"></div>
+      <div class="ed-foot">
+        <button class="btn-quiet" type="button" id="ed-addstop">Add a stop</button>
+        <button class="btn-quiet" type="button" id="ed-clear">Start empty</button>
+        <label class="btn-quiet" for="ed-file">Upload a CSV</label><input type="file" id="ed-file" accept=".csv,text/csv">
+        <a href="#" id="ed-download">Download as CSV</a>
+      </div>
+      <p class="errors" id="ed-errors" role="alert"></p>
     </aside>
 
     <div class="dock glass">
@@ -161,7 +242,7 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 30px}
       <section class="sheet span2" aria-labelledby="legs-h">
         <h2 id="legs-h">Every leg of the route</h2>
         <p class="lede">Weight comes off at each stop, so axle loads change during the route. Both plans, side by side.</p>
-        <div class="table-scroll"><table class="num"><thead><tr><th>Leg</th><th>Plan</th><th class="r">Steer / 12,000</th><th class="r">Drives / 34,000</th><th class="r">Trailer / 34,000</th><th class="r">Gross / 80,000</th></tr></thead><tbody id="leg-table"></tbody></table></div>
+        <div class="table-scroll"><table class="num"><thead id="leg-head"></thead><tbody id="leg-table"></tbody></table></div>
       </section>
       <section class="sheet" aria-labelledby="plan-h">
         <h2 id="plan-h">Load plan, nose to doors</h2>
@@ -171,17 +252,17 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 30px}
         <h2 id="how-h">How it plans</h2>
         <ol>
           <li><strong>Last stop in first.</strong> Stops go nose to doors in reverse delivery order, so each stop's pallets come off without moving anyone else's.</li>
-          <li><strong>Stack only where it's safe and needed.</strong> Standard 48 × 40 in pallets go two across, 15 rows. If that isn't enough floor, a pallet can carry another if it's stackable, the pair fits under the 108 in roof, and the top one is lighter.</li>
+          <li><strong>Stack only where it's safe and needed.</strong> Standard 48 × 40 in pallets go two across: 15 rows in a 53 ft trailer, 14 in a 48 ft one. If that isn't enough floor, a pallet can carry another if it's stackable, the pair fits under the roof (108 in in a dry van, 104 in in a reefer), and the top one is lighter.</li>
           <li><strong>Balance side to side.</strong> Each row's pallets go left or right to keep the running totals level.</li>
-          <li><strong>Every leg, every axle.</strong> For each slider hole and each position of the load, it works out the steer, drive, trailer-tandem and gross weight on every leg of the route with the lever model, then keeps the plan that's legal throughout, tight against the nose if possible, with the most headroom on the busiest axle.</li>
+          <li><strong>Every leg, every axle.</strong> For each slider hole and each position of the load, it works out the steer, drive, trailer-tandem and gross weight on every leg of the route with the lever model, checks them against the rules you picked, including the Bridge Formula on US roads, then keeps the plan that's legal throughout, tight against the nose if possible, with the most headroom on the busiest axle.</li>
         </ol>
-        <p class="refs">Limits: 34,000 lb per tandem and 80,000 lb gross on the Interstate System (<a href="https://www.ecfr.gov/current/title-23/chapter-I/subchapter-G/part-658/section-658.17">23 CFR 658.17</a>, <a href="https://ops.fhwa.dot.gov/freight/sw/overview">FHWA</a>), and 12,000 lb on the steer axle, its usual rating. California limits the trailer kingpin to rear axle to 40 ft (<a href="https://www.trucknews.com/features/how-to-position-axles-to-stay-legal-trucking-202">how drivers position axles</a>). Tare weights are typical for a sleeper tractor and a 53 ft van; your truck's will differ, so check on a certified scale.</p>
+        <p class="refs">Limits: 34,000 lb per tandem and 80,000 lb gross on the Interstate System (<a href="https://www.ecfr.gov/current/title-23/chapter-I/subchapter-G/part-658/section-658.17">23 CFR 658.17</a>, <a href="https://ops.fhwa.dot.gov/freight/sw/overview">FHWA</a>), and 12,000 lb on the steer axle, its usual rating. California limits the trailer kingpin to rear axle to 40 ft (<a href="https://www.trucknews.com/features/how-to-position-axles-to-stay-legal-trucking-202">how drivers position axles</a>). The <a href="https://ops.fhwa.dot.gov/freight/publications/brdg_frm_wghts/">Bridge Formula</a> limits any group of axles by its length and count. Canada: 5,500 kg steer, 17,000 kg per tandem, 39,500 kg gross, from the <a href="https://ontruck.org/wp-content/uploads/MOU_public.pdf">interprovincial MOU</a>. Tare weights, wheelbases and fuel tanks are typical for each kind of equipment; your truck's will differ, so check on a certified scale.</p>
       </section>
     </div>
     <footer>Built by <a href="https://github.com/RamMallela">Ram Mallela</a>. Sizes in inches, weights in pounds. Everything runs in your browser; uploaded files never leave it.</footer>
   </div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script type="module" src="trailer-app.js?v=3.5.0"></script>
+<script type="module" src="trailer-app.js?v=3.6.0"></script>
 </body>
 </html>

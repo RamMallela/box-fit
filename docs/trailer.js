@@ -1,4 +1,6 @@
-// Trailer loading: pallets into a 53-foot dry van for a multi-stop route, legal on every leg.
+// Trailer loading: pallets into a trailer for a multi-stop route, legal on every leg, under the
+// equipment and rules you pick (53 or 48 ft dry van or a 53 ft reefer; sleeper or day cab; US,
+// California, Canada or your own limits).
 //
 // The rules a load planner works to:
 //  - Stops: the last stop is loaded first (at the nose), so each stop's pallets come off at the
@@ -19,24 +21,125 @@
 // center) and the rest on the kingpin. The fifth wheel passes most of the kingpin load to the drives
 // and some to the steer axle. Tare weights are typical for a sleeper tractor and a 53 ft van.
 
-import { rng } from "./packer.js?v=3.5.0";
-import { readTable, toCSV, yes } from "./csv.js?v=3.5.0";
+import { rng } from "./packer.js?v=3.6.0";
+import { readTable, toCSV, yes } from "./csv.js?v=3.6.0";
 
-/** Inside dimensions in inches, weights in pounds. x is measured from the inside of the nose wall. */
-export const TRAILER = { length: 630, width: 98, height: 108, kingpin: 36, tare: 14000, tareCenter: 330 };
-/** Empty tractor axle weights; the fifth wheel sits just ahead of the drive tandem, so the drives carry most of the kingpin load. */
-export const TRACTOR = { steer: 10000, drives: 8500, steerShare: 0.07 };
-export const LIMITS = { steer: 12000, drives: 34000, trailer: 34000, gross: 80000 };
+/* ---------- Equipment and rules ---------- */
+
+/**
+ * Trailers. Inside dimensions in inches (x from the inside of the nose wall), weights in pounds.
+ * kingpin: from the inside nose wall. slider: kingpin to rear trailer axle, by the slider's holes.
+ * tare and tareCenter: empty weight and where it sits. A reefer is heavier and nose-heavy (the
+ * refrigeration unit hangs on the nose), with thicker walls and a lower roof.
+ */
+export const TRAILERS = {
+  van53: { name: "53 ft dry van", length: 630, width: 98, height: 108, kingpin: 36, tare: 14000, tareCenter: 330, slider: { min: 432, max: 492, step: 6, spread: 49, listed: 456 }, reefer: false },
+  van48: { name: "48 ft dry van", length: 570, width: 98, height: 108, kingpin: 36, tare: 13000, tareCenter: 300, slider: { min: 396, max: 456, step: 6, spread: 49, listed: 426 }, reefer: false },
+  reefer53: { name: "53 ft reefer", length: 616, width: 97, height: 104, kingpin: 30, tare: 16200, tareCenter: 290, slider: { min: 432, max: 492, step: 6, spread: 49, listed: 456 }, reefer: true },
+};
+
+/**
+ * Tractors. Empty axle weights without fuel; fuel adds gallons x 7.1 lb, split between steer and
+ * drives by where the tanks sit. wheelbase: steer axle to drive tandem center. fifthWheel: how far
+ * the kingpin sits ahead of the drive tandem center, which sets the steer axle's share of the
+ * kingpin load (fifthWheel / wheelbase).
+ */
+export const TRACTORS = {
+  sleeper: { name: "Sleeper cab", steer: 8935, drives: 7435, fuelGal: 300, fuelSteer: 0.5, wheelbase: 240, fifthWheel: 16.8, driveSpread: 52 },
+  daycab: { name: "Day cab", steer: 8300, drives: 6200, fuelGal: 200, fuelSteer: 0.45, wheelbase: 175, fifthWheel: 16.8, driveSpread: 52 },
+};
+export const DIESEL_LB_PER_GAL = 7.1;
+
+/**
+ * Rule sets. Limits in pounds; kpra: the longest kingpin-to-rear-axle distance allowed (inches,
+ * null for no limit beyond the slider). bridge: apply the Federal Bridge Formula.
+ *  - US: 23 CFR 658.17, 34,000 lb per tandem and 80,000 lb gross on the Interstate System, plus the
+ *    Bridge Formula; 12,000 lb on the steer axle (its usual rating); many states cap kingpin to rear
+ *    axle at 41 ft.
+ *  - California: the same, with the kingpin to rear axle capped at 40 ft.
+ *  - Canada: the federal-provincial Memorandum of Understanding on interprovincial weights:
+ *    5,500 kg steer, 17,000 kg per tandem, 39,500 kg gross for a 5-axle tractor semitrailer.
+ */
+export const RULES = {
+  us: { name: "US, most states", steer: 12000, drives: 34000, trailer: 34000, gross: 80000, kpra: 492, bridge: true },
+  ca: { name: "California", steer: 12000, drives: 34000, trailer: 34000, gross: 80000, kpra: 480, bridge: true },
+  canada: { name: "Canada, interprovincial", steer: 12125, drives: 37478, trailer: 37478, gross: 87083, kpra: null, bridge: false },
+};
+
+/**
+ * A complete rig: trailer, tractor, fuel (0 to 1) and rules. rules may be a key of RULES or a
+ * custom object with the same fields.
+ */
+export function makeRig({ trailer = "van53", tractor = "sleeper", fuel = 1, rules = "us" } = {}) {
+  const T = { ...TRAILERS[trailer] ?? TRAILERS.van53, id: trailer };
+  const C = TRACTORS[tractor] ?? TRACTORS.sleeper;
+  const R = typeof rules === "string" ? { ...(RULES[rules] ?? RULES.us), id: rules } : { name: "Custom", id: "custom", ...rules };
+  const f = Math.min(1, Math.max(0, fuel));
+  const fuelLb = C.fuelGal * DIESEL_LB_PER_GAL * f;
+  const rearMax = Math.min(T.slider.max, R.kpra ?? Infinity);
+  return {
+    trailer: T,
+    tractor: { ...C, id: tractor, steerEmpty: C.steer + C.fuelSteer * fuelLb, drivesEmpty: C.drives + (1 - C.fuelSteer) * fuelLb, steerShare: C.fifthWheel / C.wheelbase, fuelLb },
+    fuel: f,
+    rules: R,
+    limits: { steer: R.steer, drives: R.drives, trailer: R.trailer, gross: R.gross },
+    slider: { ...T.slider, rearMax: Math.max(T.slider.min, rearMax) },
+    rows: Math.floor(T.length / 40),
+  };
+}
+export const DEFAULT_RIG = makeRig();
+
+/** Federal Bridge Formula: W = 500 (L N / (N - 1) + 12 N + 36), L in feet, to the nearest 500 lb. */
+export const bridgeW = (Lft, N) => Math.round((500 * ((Lft * N) / (N - 1) + 12 * N + 36)) / 500) * 500;
+
+/**
+ * Where the axles are, in inches behind the kingpin (negative: ahead of it), for a slider setting.
+ */
+export function axlePositions(rig, rear) {
+  const C = rig.tractor;
+  const drive = C.fifthWheel; // drive tandem center, behind the kingpin
+  return {
+    steer: drive - C.wheelbase,
+    driveFront: drive - C.driveSpread / 2,
+    driveRear: drive + C.driveSpread / 2,
+    trailerFront: rear - rig.trailer.slider.spread,
+    trailerRear: rear,
+  };
+}
+
+/**
+ * The limits that apply at a slider setting: the rule's axle and gross limits, lowered by the
+ * Bridge Formula where it applies. Two groups decide it on a 5-axle rig: all five axles (gross),
+ * and the drive and trailer tandems together ("inner bridge"). Two tandems 36 ft or more apart may
+ * carry 34,000 lb each even where the formula gives less (the FHWA's exception).
+ */
+export function limitsAt(rig, rear) {
+  const L = { ...rig.limits };
+  if (!rig.rules.bridge) return L;
+  const a = axlePositions(rig, rear);
+  const outerFt = (a.trailerRear - a.steer) / 12, innerFt = (a.trailerRear - a.driveFront) / 12;
+  L.gross = Math.min(L.gross, bridgeW(outerFt, 5));
+  const inner = bridgeW(innerFt, 4);
+  L.inner = innerFt >= 36 ? Math.max(inner, L.drives + L.trailer) : inner;
+  L.inner = Math.min(L.inner, L.drives + L.trailer);
+  L.innerFt = innerFt; L.outerFt = outerFt;
+  return L;
+}
+
+// The default rig, as constants (the 53 ft van, sleeper tractor with full tanks, US rules).
+export const TRAILER = DEFAULT_RIG.trailer;
+export const TRACTOR = { steer: DEFAULT_RIG.tractor.steerEmpty, drives: DEFAULT_RIG.tractor.drivesEmpty, steerShare: DEFAULT_RIG.tractor.steerShare };
+export const LIMITS = DEFAULT_RIG.limits;
 /** Kingpin to rear trailer axle, in inches, by the slider's holes; the tandem's center is half a spread ahead. */
-export const SLIDER = { min: 432, max: 492, step: 6, spread: 49, california: 480 };
+export const SLIDER = { ...TRAILER.slider, california: RULES.ca.kpra };
 export const PALLET = { along: 40, across: 48 };
-export const ROWS = Math.floor(TRAILER.length / PALLET.along); // 15
+export const ROWS = DEFAULT_RIG.rows; // 15
 
 /* ---------- Units: a pallet, or a stack of two ---------- */
 
 /** Can top go on bottom? */
-export const canStack = (bottom, top) =>
-  bottom.stackable && bottom.height + top.height <= TRAILER.height && top.weight <= bottom.weight;
+export const canStack = (bottom, top, roof = TRAILER.height) =>
+  bottom.stackable && bottom.height + top.height <= roof && top.weight <= bottom.weight;
 
 const unit = (pallets) => ({
   pallets,
@@ -49,7 +152,7 @@ const unit = (pallets) => ({
  * Turns a stop's pallets into floor units, stacking only as much as needed to fit `rowsAllowed` rows.
  * smart: heaviest stackable bottoms carry the lightest tops that fit; otherwise, pairs in list order.
  */
-function stackStop(pallets, rowsAllowed, smart) {
+function stackStop(pallets, rowsAllowed, smart, roof) {
   let units = pallets.map((p) => unit([p]));
   const rowsOf = () => Math.ceil(units.length / 2);
   while (rowsOf() > rowsAllowed) {
@@ -58,12 +161,12 @@ function stackStop(pallets, rowsAllowed, smart) {
     if (smart) {
       const bottoms = singles.filter((u) => u.pallets[0].stackable).sort((a, b) => b.weight - a.weight);
       const tops = [...singles].sort((a, b) => a.weight - b.weight);
-      outer: for (const b of bottoms) for (const t of tops) if (t !== b && canStack(b.pallets[0], t.pallets[0])) { pair = [b, t]; break outer; }
+      outer: for (const b of bottoms) for (const t of tops) if (t !== b && canStack(b.pallets[0], t.pallets[0], roof)) { pair = [b, t]; break outer; }
     } else {
       outer: for (let i = 0; i < singles.length; i++) for (let j = i + 1; j < singles.length; j++) {
         const a = singles[i], b = singles[j];
-        if (canStack(a.pallets[0], b.pallets[0])) { pair = [a, b]; break outer; }
-        if (canStack(b.pallets[0], a.pallets[0])) { pair = [b, a]; break outer; }
+        if (canStack(a.pallets[0], b.pallets[0], roof)) { pair = [a, b]; break outer; }
+        if (canStack(b.pallets[0], a.pallets[0], roof)) { pair = [b, a]; break outer; }
       }
     }
     if (!pair) return null;
@@ -89,30 +192,32 @@ function rowsFor(units, smart, flip = false) {
 /* ---------- Axle loads ---------- */
 
 /** Axle loads for a payload given as [{ weight, x }] (x: center, inches from the nose) and a slider setting. */
-export function axleLoads(payload, rear) {
-  const K = TRAILER.kingpin;
-  const d = rear - SLIDER.spread / 2; // kingpin to tandem center
+export function axleLoads(payload, rear, rig = DEFAULT_RIG) {
+  const T = rig.trailer, C = rig.tractor;
+  const K = T.kingpin;
+  const d = rear - T.slider.spread / 2; // kingpin to tandem center
   let tandem = 0, kingpin = 0, weight = 0;
-  for (const p of [...payload, { weight: TRAILER.tare, x: TRAILER.tareCenter }]) {
+  for (const p of [...payload, { weight: T.tare, x: T.tareCenter }]) {
     const share = (p.x - K) / d;
     tandem += p.weight * share;
     kingpin += p.weight * (1 - share);
   }
   for (const p of payload) weight += p.weight;
-  const steer = TRACTOR.steer + TRACTOR.steerShare * kingpin;
-  const drives = TRACTOR.drives + (1 - TRACTOR.steerShare) * kingpin;
-  return { steer, drives, trailer: tandem, gross: steer + drives + tandem, payload: weight };
+  const steer = C.steerEmpty + C.steerShare * kingpin;
+  const drives = C.drivesEmpty + (1 - C.steerShare) * kingpin;
+  return { steer, drives, trailer: tandem, inner: drives + tandem, gross: steer + drives + tandem, payload: weight };
 }
 
-/** Each axle's load as a share of its limit, and the pounds over. */
-export function check(loads) {
+/** Each axle's load as a share of its limit, and the pounds over. limits.inner, if given, is the Bridge Formula's drives + trailer limit. */
+export function check(loads, limits = LIMITS) {
   const over = {}, util = {};
-  for (const k of ["steer", "drives", "trailer", "gross"]) {
-    util[k] = loads[k] / LIMITS[k];
-    over[k] = Math.max(0, loads[k] - LIMITS[k]);
+  const keys = ["steer", "drives", "trailer", "gross", ...(limits.inner ? ["inner"] : [])];
+  for (const k of keys) {
+    util[k] = loads[k] / limits[k];
+    over[k] = Math.max(0, loads[k] - limits[k]);
   }
-  const overTotal = over.steer + over.drives + over.trailer + over.gross;
-  return { util, over, ok: overTotal < 0.5, overTotal, maxUtil: Math.max(util.steer, util.drives, util.trailer, util.gross) };
+  const overTotal = keys.reduce((s, k) => s + over[k], 0);
+  return { util, over, ok: overTotal < 0.5, overTotal, maxUtil: Math.max(...keys.map((k) => util[k])), limits };
 }
 
 /* ---------- Plans ---------- */
@@ -120,17 +225,18 @@ export function check(loads) {
 const stopsOf = (pallets) => [...new Set(pallets.map((p) => p.stop))].sort((a, b) => a - b);
 
 /** Lays rows nose to doors starting at the front gap, and checks every leg of the route. */
-function evaluate(rowsNoseToDoor, gap, rear, stops) {
+function evaluate(rowsNoseToDoor, gap, rear, stops, rig) {
+  const limits = limitsAt(rig, rear);
   const placed = rowsNoseToDoor.map((r, i) => ({ ...r, x: gap + i * PALLET.along + PALLET.along / 2 }));
   const legs = [];
   for (let k = 0; k < stops.length; k++) {
     const onboard = placed.filter((r) => r.stop > (k === 0 ? -Infinity : stops[k - 1]));
-    const loads = axleLoads(onboard.map((r) => ({ weight: r.weight, x: r.x })), rear);
-    legs.push({ label: k === 0 ? "Leaving the warehouse" : `After stop ${stops[k - 1]}`, toStop: stops[k], loads, ...check(loads) });
+    const loads = axleLoads(onboard.map((r) => ({ weight: r.weight, x: r.x })), rear, rig);
+    legs.push({ label: k === 0 ? "Leaving the warehouse" : `After stop ${stops[k - 1]}`, toStop: stops[k], loads, ...check(loads, limits) });
   }
   const worst = legs.reduce((a, b) => (b.maxUtil > a.maxUtil ? b : a));
   const overTotal = legs.reduce((s, l) => s + l.overTotal, 0);
-  return { placed, legs, ok: overTotal < 0.5, overTotal, maxUtil: worst.maxUtil, worstLeg: worst.label };
+  return { placed, legs, limits, ok: overTotal < 0.5, overTotal, maxUtil: worst.maxUtil, worstLeg: worst.label };
 }
 
 /**
@@ -164,13 +270,17 @@ function lateral(placed) {
 
 /**
  * Plans a load. strategy: "optimized" or "listed" (as the manifest lists it, tandems in the middle).
- * opts.california: cap the slider at 40 ft kingpin to rear axle.
+ * opts.rig: the equipment and rules (makeRig); opts.california: shorthand for the California rules.
  * Returns { ok, fits, rows (nose to doors, with x), legs, rear, gap, lateral, stacks, units, reason? }.
  */
-export function planLoad(pallets, strategy = "optimized", { california = false } = {}) {
+export function planLoad(pallets, strategy = "optimized", { california = false, rig = null } = {}) {
+  rig = rig ?? (california ? makeRig({ rules: "ca" }) : DEFAULT_RIG);
+  const T = rig.trailer, ROWS = rig.rows, roof = T.height;
   const smart = strategy === "optimized";
   const stops = stopsOf(pallets);
   if (!pallets.length) return { fits: false, reason: "empty", legs: [], rows: [] };
+  const tall = pallets.filter((p) => p.height > roof);
+  if (tall.length) return { fits: false, reason: "too-tall", tall: tall.length, roof, legs: [], rows: [] };
   // Stack only as much as the floor needs. Rows needed per stop shrink stop by stop, last stop first.
   const byStop = new Map(stops.map((s) => [s, pallets.filter((p) => p.stop === s)]));
   const unitsByStop = new Map(stops.map((s) => [s, byStop.get(s).map((p) => unit([p]))]));
@@ -183,7 +293,7 @@ export function planLoad(pallets, strategy = "optimized", { california = false }
     const allowed = Math.max(1, ROWS - others);
     let best = null;
     for (let r = Math.ceil(byStop.get(s).length / 2); r >= allowed; r--) {
-      const u = stackStop(byStop.get(s), r, smart);
+      const u = stackStop(byStop.get(s), r, smart, roof);
       if (!u) break;
       best = u;
     }
@@ -191,20 +301,19 @@ export function planLoad(pallets, strategy = "optimized", { california = false }
   }
   if (rowsNeeded() > ROWS) {
     const floor = stops.reduce((n, s) => n + Math.ceil(byStop.get(s).length / 2), 0);
-    return { fits: false, reason: "too-many", rowsNeeded: rowsNeeded(), floorRows: floor, legs: [], rows: [] };
+    return { fits: false, reason: "too-many", rowsNeeded: rowsNeeded(), floorRows: floor, rowsAvailable: ROWS, legs: [], rows: [] };
   }
   // Rows for each stop; last stop at the nose.
   const nose = [...stops].reverse();
-  const rearMax = california ? SLIDER.california : SLIDER.max;
   const rears = [];
-  for (let r = SLIDER.min; r <= rearMax; r += SLIDER.step) rears.push(r);
+  for (let r = T.slider.min; r <= rig.slider.rearMax; r += T.slider.step) rears.push(r);
   const stacks = [...unitsByStop.values()].flat().filter((u) => u.pallets.length > 1).length;
 
   if (!smart) {
     const rows = nose.flatMap((s) => rowsFor(unitsByStop.get(s), false));
-    const rear = 456; // the slider's middle hole: wherever the last driver left it
-    const ev = evaluate(rows, 0, rear, stops);
-    return { fits: true, strategy, rear, gap: 0, rows: ev.placed, legs: ev.legs, ok: ev.ok, overTotal: ev.overTotal, maxUtil: ev.maxUtil, worstLeg: ev.worstLeg, lateral: lateral(ev.placed), stacks, stops };
+    const rear = Math.min(T.slider.listed, rig.slider.rearMax); // a middle hole: wherever the last driver left it
+    const ev = evaluate(rows, 0, rear, stops, rig);
+    return { fits: true, strategy, rig, rear, gap: 0, rows: ev.placed, legs: ev.legs, limits: ev.limits, ok: ev.ok, overTotal: ev.overTotal, maxUtil: ev.maxUtil, worstLeg: ev.worstLeg, lateral: lateral(ev.placed), stacks, stops };
   }
 
   // Optimized: try each stop's rows heavy-first toward the nose or toward the doors, every slider
@@ -218,27 +327,27 @@ export function planLoad(pallets, strategy = "optimized", { california = false }
   const S = perStop.length;
   const combos = S <= 8 ? 1 << S : 2;
   const totalRows = perStop.reduce((n, p) => n + p[0].length, 0);
-  const free = TRAILER.length - totalRows * PALLET.along;
+  const free = T.length - totalRows * PALLET.along;
   let best = null;
   for (let m = 0; m < combos; m++) {
     const rows = perStop.flatMap((p, i) => p[S <= 8 ? (m >> i) & 1 : m]);
     for (const rear of rears) {
       for (let gap = 0; gap <= free; gap += 6) {
-        const ev = evaluate(rows, gap, rear, nose.length ? stops : []);
-        const cost = ev.overTotal * 10 + (gap > 0 ? 0.35 + (0.3 * gap) / TRAILER.length : 0) + ev.maxUtil;
+        const ev = evaluate(rows, gap, rear, nose.length ? stops : [], rig);
+        const cost = ev.overTotal * 10 + (gap > 0 ? 0.35 + (0.3 * gap) / T.length : 0) + ev.maxUtil;
         if (!best || cost < best.cost - 1e-9) best = { cost, ev, rear, gap };
       }
     }
   }
   const { ev, rear, gap } = best;
   balanceSides(ev.placed);
-  return { fits: true, strategy, rear, gap, rows: ev.placed, legs: ev.legs, ok: ev.ok, overTotal: ev.overTotal, maxUtil: ev.maxUtil, worstLeg: ev.worstLeg, lateral: lateral(ev.placed), stacks, stops };
+  return { fits: true, strategy, rig, rear, gap, rows: ev.placed, legs: ev.legs, limits: ev.limits, ok: ev.ok, overTotal: ev.overTotal, maxUtil: ev.maxUtil, worstLeg: ev.worstLeg, lateral: lateral(ev.placed), stacks, stops };
 }
 
 /* ---------- Manifests ---------- */
 
 /** Sample manifests: realistic pallet weights and heights for each kind of freight. */
-const FREIGHT = {
+export const FREIGHT = {
   // Freight built to double-stack is kept low: two of them must fit under a 108 in roof.
   beverage: { desc: "Bottled water", w: [1900, 2250], h: [46, 52], stackable: true },
   soda: { desc: "Canned soda", w: [1700, 2100], h: [46, 52], stackable: true },
@@ -283,7 +392,8 @@ export const manifestCSV = (pallets) => toCSV([MANIFEST_COLUMNS, ...pallets.map(
  * Reads a pallet manifest CSV. Returns { pallets, errors: [string] }: every problem, with its line.
  * Required: stop, weight_lb, height_in. Optional: pallet_id, stackable (yes/no, default no), description.
  */
-export function readManifest(text) {
+export function readManifest(text, rig = DEFAULT_RIG) {
+  const T = rig.trailer, max = rig.rows * 4;
   const { header, records } = readTable(text);
   const errors = [];
   for (const col of ["stop", "weight_lb", "height_in"]) if (!header.includes(col)) errors.push(`The header needs a "${col}" column. Expected columns: ${MANIFEST_COLUMNS.join(", ")}.`);
@@ -294,12 +404,12 @@ export function readManifest(text) {
     const bad = [];
     if (!Number.isInteger(stop) || stop < 1 || stop > 20) bad.push("stop should be a whole number from 1 to 20");
     if (!(weight > 0 && weight <= 4000)) bad.push("weight_lb should be between 1 and 4,000");
-    if (!(height > 0 && height <= TRAILER.height)) bad.push(`height_in should be between 1 and ${TRAILER.height}`);
+    if (!(height > 0 && height <= T.height)) bad.push(`height_in should be between 1 and ${T.height} (the ${T.name}'s inside height)`);
     if (bad.length) { errors.push(`Line ${r._line}: ${bad.join("; ")}.`); continue; }
     pallets.push({ id: r.pallet_id || `P${pallets.length + 1}`, stop, weight, height, stackable: yes(r.stackable), desc: r.description || "Pallet" });
   }
   if (!records.length) errors.push("The file has a header but no pallets.");
-  if (pallets.length > 60) errors.push(`That's ${pallets.length} pallets; a 53 ft trailer holds at most 60 (30 floor spots, stacked two high).`);
+  if (pallets.length > max) errors.push(`That's ${pallets.length} pallets; a ${T.name} holds at most ${max} (${rig.rows * 2} floor spots, stacked two high).`);
   // Renumber stops 1..n in delivery order, keeping the file's order of stops.
   const stops = [...new Set(pallets.map((p) => p.stop))].sort((a, b) => a - b);
   for (const p of pallets) p.stop = stops.indexOf(p.stop) + 1;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TRAILER, LIMITS, SLIDER, ROWS, MANIFESTS, axleLoads, check, planLoad, canStack, readManifest, manifestCSV } from "../docs/trailer.js";
+import { TRAILER, LIMITS, SLIDER, ROWS, MANIFESTS, axleLoads, check, planLoad, canStack, readManifest, manifestCSV, makeRig, limitsAt, bridgeW, TRAILERS } from "../docs/trailer.js";
 import { parseCSV, readTable, toCSV } from "../docs/csv.js";
 import { readOrders, ordersCSV, generateOrders } from "../docs/lab.js";
 
@@ -124,4 +124,68 @@ test("order history CSV round-trips and leaves out what can't ship", () => {
   assert.equal(r.orders[0].lines.length, 2);
   assert.equal(r.skipped, 1);
   assert.match(r.errors[0], /^Line 4:/);
+});
+
+/* ---------- Equipment and rules ---------- */
+
+test("the default rig is the 53 ft van, sleeper with full tanks and US rules", () => {
+  const rig = makeRig();
+  const a = axleLoads([{ weight: 20000, x: 300 }], 480), b = axleLoads([{ weight: 20000, x: 300 }], 480, rig);
+  for (const k of ["steer", "drives", "trailer", "gross"]) assert.ok(Math.abs(a[k] - b[k]) < 1e-9);
+  assert.equal(rig.rows, 15);
+  assert.deepEqual(rig.limits, LIMITS);
+});
+
+test("burning fuel takes weight off the steer and drive axles, not the trailer", () => {
+  const full = axleLoads([], 480, makeRig({ fuel: 1 })), empty = axleLoads([], 480, makeRig({ fuel: 0 }));
+  assert.ok(Math.abs(full.gross - empty.gross - 300 * 7.1) < 1e-6, "300 gallons of diesel");
+  assert.ok(full.steer > empty.steer && full.drives > empty.drives);
+  assert.ok(Math.abs(full.trailer - empty.trailer) < 1e-9);
+});
+
+test("Bridge Formula matches the FHWA's worked examples", () => {
+  assert.equal(bridgeW(51, 5), 80000); // a 5-axle rig 51 ft from first to last axle
+  assert.equal(bridgeW(35, 4), 65500); // two tandems 35 ft apart
+  assert.equal(bridgeW(20, 3), 51000);
+});
+
+test("the Bridge Formula binds on short rigs: a day cab with a 48 ft trailer can't gross 80,000", () => {
+  const rig = makeRig({ trailer: "van48", tractor: "daycab" });
+  const L = limitsAt(rig, rig.trailer.slider.min);
+  assert.ok(L.gross < 80000, `${L.gross}`);
+  assert.ok(L.inner < 68000, "tandems under 36 ft apart lose the 34,000 + 34,000 exception");
+  const long = limitsAt(makeRig(), 480);
+  assert.equal(long.gross, 80000);
+  assert.equal(long.inner, 68000);
+  // Canada's limits don't use the formula.
+  assert.equal(limitsAt(makeRig({ rules: "canada" }), 432).inner, undefined);
+});
+
+test("every trailer, tractor and rule set plans the samples legally, inside that trailer", () => {
+  for (const trailer of Object.keys(TRAILERS)) for (const tractor of ["sleeper", "daycab"]) for (const rules of ["us", "ca", "canada"]) {
+    const rig = makeRig({ trailer, tractor, rules });
+    for (const m of MANIFESTS) {
+      const p = planLoad(m.pallets, "optimized", { rig });
+      assert.ok(p.fits && p.ok, `${trailer} ${tractor} ${rules} ${m.name}`);
+      assert.ok(p.rows.length <= rig.rows && p.rear <= rig.slider.rearMax);
+      for (const r of p.rows) assert.ok(r.x + 20 <= rig.trailer.length + 1e-9);
+      for (const u of p.rows.flatMap((r) => [r.left, r.right]).filter(Boolean)) assert.ok(u.height <= rig.trailer.height);
+    }
+  }
+});
+
+test("your own limits: a lower gross is enforced, and a kingpin limit caps the slider", () => {
+  const strict = makeRig({ rules: { steer: 12000, drives: 34000, trailer: 34000, gross: 70000, kpra: 456, bridge: false } });
+  const p = planLoad(MANIFESTS[0].pallets, "optimized", { rig: strict });
+  assert.ok(!p.ok, "40,550 lb of freight can't fit under a 70,000 lb gross");
+  assert.ok(p.rear <= 456);
+});
+
+test("the reefer's lower roof: no stack taller than 104 in, and a too-tall pallet is reported", () => {
+  const rig = makeRig({ trailer: "reefer53" });
+  assert.equal(rig.trailer.height, 104);
+  assert.ok(!canStack({ stackable: true, height: 54, weight: 900 }, { height: 52, weight: 800 }, rig.trailer.height));
+  const p = planLoad([{ id: "A", stop: 1, weight: 900, height: 106, stackable: false, desc: "Tall" }], "optimized", { rig });
+  assert.equal(p.reason, "too-tall");
+  assert.match(readManifest("stop,weight_lb,height_in\n1,900,106\n", rig).errors[0], /104/);
 });

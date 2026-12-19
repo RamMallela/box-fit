@@ -14,9 +14,9 @@
 // with deep reinforcement learning (training/robot/). The environment here and in
 // training/robot/env.py must agree exactly; tests/robot.test.js checks it.
 
-import { CATALOG } from "./lab.js?v=3.5.0";
-import { rng } from "./packer.js?v=3.5.0";
-import { classOf } from "./protection.js?v=3.5.0";
+import { CATALOG } from "./lab.js?v=3.6.0";
+import { rng } from "./packer.js?v=3.6.0";
+import { classOf } from "./protection.js?v=3.6.0";
 
 /** The carton the robot packs: the largest on the pack page, on a 1-inch grid. */
 export const BIN = { l: 24, w: 18, h: 18 };

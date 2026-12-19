@@ -6,7 +6,7 @@
 // textbook cushioned-impact estimate of its shock, which ignores mass and bearing area. The network learns what that formula
 // misses: rebounds, stacking, mass, position and the spread of real handling.
 
-import { CLASSES, classOf, expectedG } from "./protection.js?v=3.5.0";
+import { CLASSES, classOf, expectedG } from "./protection.js?v=3.6.0";
 
 export const FEATURES = [
   "log_rating", "cls_delicate", "cls_fragile", "log_weight", "dim_small", "dim_mid", "dim_large", "log_aspect", "upright",

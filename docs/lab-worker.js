@@ -1,5 +1,5 @@
 // Runs the carton lab off the main thread so the page stays responsive.
-import { generateOrders, costMatrix, reprice, analyze } from "./lab.js?v=3.5.0";
+import { generateOrders, costMatrix, reprice, analyze } from "./lab.js?v=3.6.0";
 
 let M = null, orders = null;
 

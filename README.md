@@ -10,7 +10,7 @@ Packaging decisions sit where three real pressures meet: carriers bill by size, 
 - **Protective packaging:** wrap, lining and fill planned for each item from how fragile it is, following carrier guidance, then packed at their real thickness.
 - **Packaging decision model:** a neural network, trained in PyTorch on 20,000 simulated shipments, predicts each item's damage risk in every packing option, so the page can pick the cheapest packing in shipping, materials and expected damage together. It runs in the browser.
 - **[Robot packing](https://rammallela.github.io/box-fit/robot.html):** items arrive on a conveyor one at a time, and a robot must place each before it sees the rest. Its policy was trained with deep reinforcement learning (PPO) and beats the standard heuristics. Watch it, or try to beat it yourself.
-- **[Trailer loading](https://rammallela.github.io/box-fit/trailer.html):** plan a 53 ft trailer for a multi-stop route: stops in delivery order, safe stacking, balanced sides, and axle weights legal on every leg, not just leaving the warehouse. Bring your own manifest as CSV.
+- **[Trailer loading](https://rammallela.github.io/box-fit/trailer.html):** plan a trailer for a multi-stop route: stops in delivery order, safe stacking, balanced sides, and axle weights legal on every leg, not just leaving the warehouse. Pick the trailer, tractor, fuel and rules (US, California, Canada or your own limits), and build your own load on the page or bring it as CSV.
 - **Drop test:** drop and shake the packed carton in a physics simulation and see what breaks.
 - **[Carton lab](https://rammallela.github.io/box-fit/lab.html):** decide which carton sizes a warehouse should stock, by packing 10,000 orders (generated, or your own order history as CSV) against 30 sizes and choosing the cheapest set, optionally only from sizes that meet the EU limit.
 
@@ -110,6 +110,7 @@ A planner loading a trailer for several stores works to rules that interact:
 - **Stops:** the last stop goes in first, at the nose, so each stop's pallets come off at the doors without moving anyone else's.
 - **Floor and stacking:** 48 × 40 in pallets go two across, 15 rows. A pallet carries another only if it's stackable, the pair clears the 108 in roof, and the top one is lighter.
 - **Axles:** federal limits on the Interstate System are [34,000 lb per tandem and 80,000 lb gross](https://www.ecfr.gov/current/title-23/chapter-I/subchapter-G/part-658/section-658.17); a tractor's steer axle is usually rated 12,000 lb. Sliding the trailer tandems back shifts weight onto the tractor's drives, and how far back they can go is capped, at 40 ft from kingpin to rear axle in California.
+- **Bridge Formula:** on US roads, any group of axles is also limited by [W = 500 (LN/(N − 1) + 12N + 36)](https://ops.fhwa.dot.gov/freight/publications/brdg_frm_wghts/), where L is the distance between its outer axles in feet. On a long rig it never binds; on a day cab pulling a 48 ft trailer with the tandems forward, it lowers the gross below 80,000 lb and the drive and trailer tandems together below 68,000 lb.
 - **Every leg:** weight comes off at each stop, so axle loads change during the route. Unloading at the doors moves the remaining weight's balance forward, and the drives can get *heavier* after a delivery.
 
 Box Fit plans the load with the standard lever model of axle weights. For every slider hole and every position of the load, it checks every axle on every leg, then keeps the plan that's legal throughout, tight against the nose if possible, with the most headroom on the busiest axle. Pallets go left or right to keep the running totals level.
@@ -121,7 +122,18 @@ Box Fit plans the load with the standard lever model of axle weights. For every 
 | Building supplies | 14, 37,500 lb | drives 3,887 lb over | legal; dense pallets moved 102 in back over the tandems |
 | Retail, 6 stops | 36, 24,530 lb | legal | legal; 6 pairs stacked to fit 15 rows |
 
-Every optimized plan is balanced side to side within 20 lb. "Loaded as listed" means the manifest's order with the tandems in the middle of the slider, as a driver might find them. Upload your own manifest (stop, pallet_id, weight_lb, height_in, stackable, description); the page reads it in your browser and reports any bad rows by line.
+Every optimized plan is balanced side to side within 20 lb. "Loaded as listed" means the manifest's order with the tandems in the middle of the slider, as a driver might find them. The table is for the default rig: a 53 ft dry van behind a sleeper tractor with full tanks, under US rules.
+
+**Make it yours.** Under *Truck and rules*:
+
+| Choice | Options | What it changes |
+|---|---|---|
+| Trailer | 53 ft dry van, 48 ft dry van, 53 ft reefer | inside length (15 or 14 rows), roof height for stacking (108 or 104 in), tare and where it sits, slider range |
+| Tractor | sleeper cab, day cab | empty axle weights, wheelbase (and so the Bridge Formula), fuel capacity |
+| Fuel | 0 to 100% | 7.1 lb a gallon, split between steer and drives |
+| Rules | US (most states), California, Canada interprovincial, your own | axle and gross limits, the kingpin-to-rear-axle cap, the Bridge Formula |
+
+Canada's limits come from the [federal-provincial Memorandum of Understanding](https://ontruck.org/wp-content/uploads/MOU_public.pdf): 5,500 kg on the steer axle, 17,000 kg per tandem and 39,500 kg gross for a five-axle tractor semitrailer. *Build your own* edits the load stop by stop: add pallets of a kind of freight, change any weight, height or stackability, add or remove stops, and the plan updates as you type. A load you build downloads as CSV, and a CSV you upload (stop, pallet_id, weight_lb, height_in, stackable, description) opens in the same editor; bad rows are reported by line.
 
 ## Drop test
 
@@ -189,7 +201,7 @@ You can change the number of orders, generate a new order history, or change the
 
 ## Tests
 
-`npm test` runs 92 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
+`npm test` runs 99 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
 
 - every packing of 400 generated orders, with all three strategies, obeys every rule: no overlaps, nothing outside the carton, no item resized or tipped, 75% support, nothing on fragile items, no crushing, 50 lb limit
 - Search never needs a bigger carton than either simple strategy
@@ -197,7 +209,7 @@ You can change the number of orders, generate a new order history, or change the
 - split orders keep every item and respect the weight limit
 - the assortment optimizer matches brute force; more sizes never cost more; nothing beats the floor
 - order generation is repeatable from its seed
-- trailer loading: axle loads add up to the gross; sliding the tandems moves weight the right way; every pallet is loaded exactly once, stops are in delivery order, stacks obey the rules; every optimized sample is legal on every leg and never worse than as listed; the California rule caps the slider; overfull manifests are reported, not forced
+- trailer loading: axle loads add up to the gross; sliding the tandems moves weight the right way; every pallet is loaded exactly once, stops are in delivery order, stacks obey the rules; every optimized sample is legal on every leg and never worse than as listed, on every trailer, tractor and rule set; the California rule and your own limits cap the slider; the Bridge Formula matches the FHWA's worked examples and binds on a day cab with a 48 ft trailer; burning fuel lightens only the tractor; the reefer's lower roof limits stacking; overfull and too-tall loads are reported, not forced
 - CSV: quoted fields, embedded commas and line breaks, byte-order marks; manifests and order histories round-trip, and bad rows are reported by line
 - robot packing: the JavaScript and Python environments agree on every candidate and feature; the learned policy replays exactly as in Python and beats best fit on conveyors from JavaScript's own generator; every candidate obeys the support, fragile and size rules; diverted items keep the conveyor moving
 - decision model: browser inference matches PyTorch to 1e-4; the shipped model's features match the browser's; feature rows are complete and finite for every option; decisions pick the lowest expected cost; must-comply mode stays within the EU limit whenever an option can; cushion curves are stiff for light items and bottom out for heavy ones; randomized handling is repeatable from its seed
@@ -210,7 +222,7 @@ You need [Node.js](https://nodejs.org) 22 or newer for the tests. The site is pl
 
 ```bash
 npm install              # installs the physics engine for the tests
-npm test                 # 92 tests
+npm test                 # 99 tests
 npm run benchmark        # reproduce the numbers above
 cd docs && python -m http.server 8000   # then open http://localhost:8000
 ```
@@ -220,7 +232,7 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 - **Made-up data.** Products, orders and prices are invented for illustration. Postage is a simple per-pound rate, not any carrier's rate card or zones.
 - **Rectangular items only**, aligned with the carton walls; soft goods don't compress.
 - **A heuristic, not a proof**, except where it says so: packing is NP-hard. When Search's carton is above the floor, a smaller one might still work.
-- **Trailer weights are a model.** Tare weights are typical for a sleeper tractor and a 53 ft van, and the federal bridge formula and state exceptions aren't checked. Real loads go over a certified scale.
+- **Trailer weights are a model.** Tare weights, wheelbases and fuel tanks are typical values for each kind of equipment, not any particular truck's. The Bridge Formula is checked for the whole rig and for the drive and trailer tandems together; state-specific exceptions and permits aren't modeled. Real loads go over a certified scale.
 - **The robot packs on a 1-inch grid**, with one item of lookahead and no buffer, and its stability rule is a support threshold rather than physics. See [training/robot/](training/robot/README.md).
 - **The damage-risk model learns from the simulation**, so it inherits the simulation's assumptions. See [training/](training/README.md) for its limits.
 - **The drop test is a model, not a lab test.** Items are rigid boxes; wrap, lining and fill are modeled as each item's cushion stiffness and as drag, not as individual bubbles and pillows; cushion stiffness and fragility ratings are typical values, not measured ones. Real packaging engineers use measured cushion curves and test to standards such as ISTA.
@@ -248,7 +260,7 @@ docs/model/          the exported network (JSON)
 docs/decide.js       cost model and the packaging decision
 docs/robot.js        robot packing cell: heightmap, legal placements, heuristics, learned policy
 docs/robot-app.js    Robot packing page: watch mode and Beat the algorithm
-docs/trailer.js      trailer loading: axle model, stacking, stop order, slider and load position search
+docs/trailer.js      trailer loading: equipment and rules, axle model, Bridge Formula, stacking, stop order, slider and load position search
 docs/trailer-app.js  Trailer loading page
 docs/csv.js          CSV reader and writer (uploads and templates)
 docs/droptest.js     drop test physics and damage model (cannon-es)

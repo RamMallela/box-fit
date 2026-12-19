@@ -30,7 +30,7 @@ export function createRiskModel(m) {
 }
 
 /** Loads the model shipped with the site. */
-export async function loadRiskModel(url = new URL("./model/risk-model.json?v=3.5.0", import.meta.url)) {
+export async function loadRiskModel(url = new URL("./model/risk-model.json?v=3.6.0", import.meta.url)) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Couldn't load the risk model (${res.status})`);
   return createRiskModel(await res.json());

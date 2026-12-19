@@ -577,12 +577,14 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
 
   const view = { theta: -0.75, phi: 1.02, dist: 40, target: new THREE.Vector3(), span: 12 };
   let groups = [], meshes = [], last = null;
+  const hooks = [], overlays = [];
   let idle = !reducedMotion, idleFrame = null, onScreen = true;
 
   function frame() {
     const { theta, phi, dist, target } = view;
     camera.position.set(target.x + dist * Math.sin(phi) * Math.sin(theta), target.y + dist * Math.cos(phi), target.z + dist * Math.sin(phi) * Math.cos(theta));
     camera.lookAt(target);
+    for (const h of hooks) h();
     // Hide flaps on the camera's side so they never block the view inside.
     const p = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Quaternion();
     for (const f of flaps) {
@@ -622,6 +624,9 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
 
   function clear() {
     for (const g of groups) world.remove(g);
+    hooks.length = 0;
+    for (const o of overlays) o.remove();
+    overlays.length = 0;
     groups = [];
     meshes = [];
     flaps.length = 0;
@@ -1021,10 +1026,14 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
   /* ---------- Truck and trailer ---------- */
 
   const paint = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.45, metalness: 0.5 });   // trailer skin
-  const cabPaint = new THREE.MeshStandardMaterial({ color: 0x2f5f8f, roughness: 0.35, metalness: 0.55 });
+  const reeferWhite = new THREE.MeshStandardMaterial({ color: 0xf1f2f0, roughness: 0.4, metalness: 0.2 });
+  const cabPaint = new THREE.MeshStandardMaterial({ color: 0x2f5f8f, roughness: 0.32, metalness: 0.55 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe6e9ec, roughness: 0.15, metalness: 0.95 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.85 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x141c26, roughness: 0.08, metalness: 0.4 });
   const tire = new THREE.MeshStandardMaterial({ color: 0x151719, roughness: 0.85 });
+  const darkPlastic = new THREE.MeshStandardMaterial({ color: 0x1e2227, roughness: 0.7, metalness: 0.1 });
+  const lamp = new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xfff1c8, emissiveIntensity: 0.6, roughness: 0.2 });
+  const amber = new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 0.4, roughness: 0.3 });
   const deck = new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.85 });
   const palletWood = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 0.9 });
   const film = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false });
@@ -1059,90 +1068,210 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
         g.add(hub);
       }
     }
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, zHalf * 2 - 20, 10), steel);
+    beam.rotation.x = Math.PI / 2;
+    g.add(beam);
     parent.add(g);
     return g;
   }
-  function labelSprite() {
-    const cv = Object.assign(document.createElement("canvas"), { width: 512, height: 160 });
-    const tex = new THREE.CanvasTexture(cv);
-    tex.encoding = THREE.sRGBEncoding;
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-    sp.renderOrder = 20;
-    sp.scale.set(170, 53, 1);
-    sp.userData.draw = (title, value, state) => {
-      const g = cv.getContext("2d");
-      g.clearRect(0, 0, 512, 160);
-      g.fillStyle = "rgba(16,19,23,.86)";
-      g.beginPath(); g.roundRect ? g.roundRect(4, 4, 504, 152, 26) : g.rect(4, 4, 504, 152); g.fill();
-      g.fillStyle = state === "over" ? "#f0604d" : state === "near" ? "#e9a23b" : "#4cc38a";
-      g.fillRect(4, 4, 14, 152);
-      g.fillStyle = "#aab4be"; g.font = "500 34px Archivo, -apple-system, sans-serif"; g.fillText(title, 38, 56);
-      g.fillStyle = "#f2f4f6"; g.font = "600 52px Archivo, -apple-system, sans-serif"; g.fillText(value, 38, 124);
-      tex.needsUpdate = true;
-    };
-    return sp;
+
+  /**
+   * The cab's side profile, extruded to its width: bumper, sloped hood, raked windshield, roof
+   * fairing and (for a sleeper) the sleeper box, with an arch over the steer wheel. x runs back
+   * from the bumper face, y up from the ground; the steer axle sits 40 in behind the bumper.
+   */
+  function cabProfile(sleeper) {
+    const s = new THREE.Shape();
+    const back = sleeper ? 232 : 156;
+    const pts = sleeper
+      ? [[0, 24], [0, 52], [6, 61], [68, 69], [78, 74], [102, 117], [116, 122], [146, 138], [170, 146], [226, 146], [back, 140], [back, 38]]
+      : [[0, 24], [0, 52], [6, 61], [68, 69], [78, 74], [102, 117], [116, 122], [148, 123], [back, 117], [back, 38]];
+    s.moveTo(...pts[0]);
+    for (const p of pts.slice(1)) s.lineTo(...p);
+    const a0 = Math.asin(16 / 24);
+    s.lineTo(40 + 24 * Math.cos(a0), 38);
+    s.absarc(40, 22, 24, a0, Math.PI - a0, false);
+    s.lineTo(12, 38);
+    s.lineTo(4, 26);
+    s.lineTo(0, 24);
+    const geo = new THREE.ExtrudeGeometry(s, { depth: 90, bevelEnabled: true, bevelThickness: 4, bevelSize: 4, bevelSegments: 4, steps: 1, curveSegments: 18 });
+    geo.translate(0, 0, -45);
+    return { geo, back };
   }
 
   /**
-   * A tractor and 53 ft trailer with a load plan. spec: { trailer, kingpin, spread, deckHeight }.
-   * Returns { load(rows, rear), setLoads(loads, limits), unload(stop), draw }.
-   * Rows are pallets rows from trailer.js: { x (center from the nose), left, right } with units of pallets.
+   * A tractor and trailer with a load plan. spec: { rig, deckHeight } where rig comes from
+   * trailer.js's makeRig (trailer and tractor dimensions). Returns { slider, load, unload, setLoads, draw }.
+   * Rows are pallet rows from trailer.js: { x (center from the inside nose wall), left, right }.
    */
   function truck(spec) {
     stop();
     clear();
     last = null;
-    const T = spec.trailer, deckH = spec.deckHeight ?? 50, Lt = T.length + 6, Wt = T.width + 4;
+    const rig = spec.rig, T = rig.trailer, C = rig.tractor, deckH = spec.deckHeight ?? 50;
+    const front = T.reefer ? 5 : 3, Lt = T.length + front + 3, Wt = T.width + 5;
     const root = new THREE.Group();
     world.add(root);
     groups.push(root);
-    const noseX = -Lt / 2 + 3; // world x of the inside nose wall
+    const noseX = -Lt / 2 + front; // world x of the inside nose wall
     const tx = (x) => noseX + x;
-    // Trailer body: floor, nose wall, the far side wall with posts, rails outlining the near side.
+    const skin = T.reefer ? reeferWhite : paint;
+    // Trailer body: floor, nose wall, both side walls with logistics posts, roof rails, rear frame.
     const body = new THREE.Group();
     root.add(body);
     boxAt(deck, Lt, 3, Wt, 0, deckH - 1.5, 0, body);
     boxAt(steel, Lt, 8, Wt, 0, deckH - 7, 0, body).castShadow = true; // floor frame
-    boxAt(paint, 3, T.height + 4, Wt, -Lt / 2 + 1.5, deckH + T.height / 2, 0, body);
-    const far = boxAt(paint, Lt, T.height + 4, 2, 0, deckH + T.height / 2, -Wt / 2, body);
-    far.material = paint;
-    for (let x = -Lt / 2 + 24; x < Lt / 2; x += 24) boxAt(alu, 2.2, T.height, 1.4, x, deckH + T.height / 2, -Wt / 2 + 1.6, body).castShadow = false;
-    for (const y of [deckH + T.height + 2, deckH + 1]) boxAt(alu, Lt, 3, 3, 0, y, Wt / 2 - 1.5, body);
-    boxAt(alu, Lt, 3, 3, 0, deckH + T.height + 2, -Wt / 2 + 1.5, body);
-    for (const x of [-Lt / 2 + 1.5, Lt / 2 - 1.5]) boxAt(alu, 3, T.height + 4, 3, x, deckH + T.height / 2, Wt / 2 - 1.5, body);
-    // Door frame at the rear, doors swung open against the sides.
-    boxAt(steel, 4, T.height + 8, Wt + 4, Lt / 2 + 1, deckH + T.height / 2, 0, body).material = alu;
-    // Landing gear.
-    for (const sz of [-1, 1]) boxAt(steel, 4, deckH - 8, 4, noseX + 90, (deckH - 8) / 2, sz * (Wt / 2 - 14), body);
+    boxAt(skin, front, T.height + 4, Wt, -Lt / 2 + front / 2, deckH + T.height / 2, 0, body).castShadow = false;
+    // The side walls fade to a ghost on whichever side faces the camera, so the load is always visible.
+    const walls = [];
+    for (const sz of [-1, 1]) {
+      const g = new THREE.Group();
+      const mat = skin.clone();
+      mat.transparent = true;
+      const w = boxAt(mat, Lt, T.height + 4, 2, 0, deckH + T.height / 2, sz * (Wt / 2 - 1), g);
+      w.castShadow = false;
+      const posts = new THREE.Group();
+      for (let x = -Lt / 2 + 24; x < Lt / 2 - 6; x += 24) boxAt(alu, 2.2, T.height, 1.4, x, deckH + T.height / 2, sz * (Wt / 2 - 2.6), posts).castShadow = false;
+      g.add(posts);
+      // Bottom rail with reflective tape, the way DOT conspicuity tape runs along a van.
+      boxAt(alu, Lt, 5, 1.2, 0, deckH + 1, sz * (Wt / 2 + 0.2), g).castShadow = false;
+      for (let x = -Lt / 2 + 12; x < Lt / 2 - 12; x += 24) boxAt(x % 48 < 24 ? lamp : amber, 12, 2, 0.4, x, deckH + 1, sz * (Wt / 2 + 0.9), g);
+      body.add(g);
+      walls.push({ g, w, mat, posts, z: sz });
+    }
+    for (const sz of [-1, 1]) boxAt(alu, Lt, 3, 3, 0, deckH + T.height + 2.5, sz * (Wt / 2 - 1.5), body).castShadow = false;
+    // Rear door frame, doors swung open flat against the sides.
+    const rearX = Lt / 2;
+    for (const sz of [-1, 1]) {
+      boxAt(alu, 4, T.height + 6, 4, rearX - 2, deckH + T.height / 2, sz * (Wt / 2 - 2), body).castShadow = false;
+      const door = boxAt(skin, Wt / 2 - 2, T.height, 1.6, rearX + 1 + (Wt / 2 - 2) / 2 - (Wt / 2 - 2) / 2, deckH + T.height / 2, sz * (Wt / 2 + 1.4), body);
+      door.position.x = rearX - (Wt / 2 - 2) / 2 + 1;
+      door.castShadow = false;
+    }
+    boxAt(alu, 4, 5, Wt + 4, rearX - 2, deckH + T.height + 3, 0, body).castShadow = false;
+    boxAt(steel, 6, 10, Wt - 4, rearX - 3, deckH - 14, 0, body); // ICC bumper
+    for (const sz of [-1, 1]) { const m = boxAt(lamp.clone(), 1, 6, 10, rearX + 0.6, deckH - 6, sz * (Wt / 2 - 12), body).material; m.color.set(0xc0281e); m.emissive.set(0xff2a1f); }
+    // Landing gear and side skirts.
+    for (const sz of [-1, 1]) {
+      boxAt(steel, 4, deckH - 10, 4, noseX + 96, (deckH - 10) / 2 + 2, sz * (Wt / 2 - 16), body);
+      boxAt(steel, 10, 2, 10, noseX + 96, 1, sz * (Wt / 2 - 16), body);
+    }
+    // Refrigeration unit on the nose.
+    if (T.reefer) {
+      const unit = boxAt(reeferWhite, 22, 74, 76, -Lt / 2 - 11, deckH + T.height - 40, 0, body);
+      unit.castShadow = true;
+      boxAt(darkPlastic, 0.6, 50, 60, -Lt / 2 - 22.3, deckH + T.height - 40, 0, body); // grille
+    }
     // Trailer tandem on its slider.
     const tandem = new THREE.Group();
     root.add(tandem);
     const r = 20;
-    const a1 = axle(0, Wt / 2, r, true, tandem), a2 = axle(-spec.spread, Wt / 2, r, true, tandem);
-    boxAt(steel, spec.spread + 40, 6, Wt - 30, -spec.spread / 2, deckH - 14, 0, tandem);
-    // Tractor: frame, hood, cab and sleeper, fuel tanks, steer and drive axles.
+    axle(0, Wt / 2, r, true, tandem); axle(-T.slider.spread, Wt / 2, r, true, tandem);
+    boxAt(steel, T.slider.spread + 40, 6, Wt - 30, -T.slider.spread / 2, deckH - 14, 0, tandem);
+    for (const sz of [-1, 1]) boxAt(darkPlastic, 1, 24, 22, 22, 18, sz * (Wt / 2 - 10), tandem); // mud flaps
+
+    // Tractor: positions follow the rig's wheelbase and fifth wheel.
     const tractor = new THREE.Group();
     root.add(tractor);
-    const kp = tx(spec.kingpin);
-    const drivesX = kp + 10, steerX = kp - 215;
-    boxAt(steel, 260, 10, 36, kp - 100, 30, 0, tractor);
-    boxAt(steel, 34, 6, 50, kp, deckH - 12, 0, tractor); // fifth wheel plate
-    axle(drivesX, 50, r, true, tractor); axle(drivesX - 52, 50, r, true, tractor);
+    const kp = tx(T.kingpin);
+    const driveC = kp + C.fifthWheel, steerX = driveC - C.wheelbase, bumper = steerX - 40;
+    const sleeper = C.id !== "daycab";
+    const { geo, back } = cabProfile(sleeper);
+    const cab = new THREE.Mesh(geo, cabPaint);
+    cab.position.set(bumper, 0, 0);
+    cab.castShadow = true; cab.receiveShadow = true;
+    tractor.add(cab);
+    // Windshield on the rake, side windows, grille, lights, mirrors.
+    const ws = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(24, 43), 1, 82), glass);
+    ws.position.set(bumper + 90, 96, 0);
+    ws.rotation.z = Math.atan2(43, 24);
+    tractor.add(ws);
+    for (const sz of [-1, 1]) {
+      boxAt(glass, 32, 26, 0.6, bumper + 122, 104, sz * 49.4, tractor);
+      boxAt(darkPlastic, 3, 14, 6, bumper + 82, 100, sz * 56, tractor); // mirror
+      boxAt(chrome, 1.2, 1.2, 10, bumper + 82, 106, sz * 51, tractor);
+      boxAt(lamp, 2, 6, 12, bumper - 0.5, 54, sz * 32, tractor);       // headlight
+    }
+    boxAt(chrome, 2, 30, 40, bumper - 0.6, 46, 0, tractor);              // grille
+    boxAt(chrome, 6, 12, 96, bumper - 2, 28, 0, tractor);                // bumper
+    // Frame rails, fifth wheel, tanks, stacks, deck plate, fenders over the drives.
+    for (const sz of [-1, 1]) boxAt(steel, driveC + 60 - bumper, 10, 4, (bumper + driveC + 60) / 2, 32, sz * 16, tractor);
+    boxAt(steel, 40, 6, 52, kp, deckH - 11, 0, tractor);
+    const tankX = bumper + (sleeper ? 150 : 112);
+    for (const sz of [-1, 1]) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, sleeper ? 60 : 44, 24), chrome);
+      tank.rotation.z = Math.PI / 2; tank.position.set(tankX, 28, sz * 40); tank.castShadow = true; tractor.add(tank);
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 76, 12), chrome);
+      stack.position.set(bumper + back + 6, 112, sz * 46); tractor.add(stack);
+    }
+    for (const sz of [-1, 1]) {
+      boxAt(darkPlastic, 70, 2, 22, driveC, 46, sz * 39, tractor);       // quarter fenders
+      boxAt(darkPlastic, 1, 24, 22, driveC + 40, 18, sz * 39, tractor);  // mud flaps
+    }
+    axle(driveC + C.driveSpread / 2, 50, r, true, tractor); axle(driveC - C.driveSpread / 2, 50, r, true, tractor);
     axle(steerX, 48, r, false, tractor);
-    const hood = boxAt(cabPaint, 70, 46, 86, steerX - 14, 64, 0, tractor);
-    hood.material = cabPaint;
-    boxAt(cabPaint, 70, 70, 98, steerX + 58, 92, 0, tractor);
-    boxAt(cabPaint, 64, 86, 98, steerX + 125, 100, 0, tractor);
-    boxAt(glass, 4, 30, 84, steerX + 24, 108, 0, tractor);
-    for (const sz of [-1, 1]) { const tank = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 56, 24), chrome); tank.rotation.z = Math.PI / 2; tank.position.set(steerX + 75, 30, sz * 44); tank.castShadow = true; tractor.add(tank); }
-    for (const sz of [-1, 1]) { const stack = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 70, 12), chrome); stack.position.set(steerX + 94, 120, sz * 50); tractor.add(stack); }
-    boxAt(chrome, 6, 30, 90, steerX - 50, 48, 0, tractor); // bumper and grille
-    // Scale labels above each axle group.
-    const labels = { steer: labelSprite(), drives: labelSprite(), trailer: labelSprite() };
-    labels.steer.position.set(steerX, 230, 0);
-    labels.drives.position.set(drivesX - 26, 230, 0);
-    for (const sp of Object.values(labels)) root.add(sp);
-    root.add(labels.trailer);
+    for (const m of tractor.children) if (m.isMesh) m.castShadow = true;
+
+    // Fade the near side wall every frame.
+    hooks.push(() => {
+      for (const w of walls) {
+        const facing = Math.sign(camera.position.z) === w.z && Math.abs(camera.position.z) > 20;
+        w.mat.opacity = facing ? 0.1 : 1;
+        w.mat.depthWrite = !facing;
+        w.posts.visible = !facing;
+      }
+    });
+
+    // Axle weight tags: HTML, so they stay sharp, and kept clear of the page's panels.
+    const overlay = Object.assign(document.createElement("div"), { className: "axle-tags" });
+    overlay.innerHTML = `<svg class="axle-leaders" aria-hidden="true"></svg>`;
+    host.append(overlay);
+    overlays.push(overlay);
+    const svg = overlay.firstChild;
+    const tagNames = { steer: "Steer", drives: "Drives", trailer: "Trailer tandem" };
+    const tags = {};
+    for (const k of Object.keys(tagNames)) {
+      const el = Object.assign(document.createElement("div"), { className: "axle-tag" });
+      el.innerHTML = `<span class="t"></span><span class="v"></span>`;
+      overlay.append(el);
+      tags[k] = { el, x: 0 };
+    }
+    tags.steer.x = steerX; tags.drives.x = driveC;
+    const avoid = () => [...document.querySelectorAll(".stage .panel, .stage .manifest, .stage .dock, .stage .title, .stage header.bar, .stage .editor:not([hidden])")]
+      .map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
+    const v3 = new THREE.Vector3();
+    function project(x, y, z) {
+      v3.set(x, y, z).project(camera);
+      return { x: (v3.x * 0.5 + 0.5) * host.clientWidth, y: (-v3.y * 0.5 + 0.5) * host.clientHeight, behind: v3.z > 1 };
+    }
+    // Candidate offsets for a tag, cheapest first: a level up costs about as much as 120 px sideways.
+    const TAG_SPOTS = [];
+    for (let lv = 0; lv < 4; lv++) for (let dx = -480; dx <= 480; dx += 12) TAG_SPOTS.push([dx, lv]);
+    TAG_SPOTS.sort((a, b) => Math.abs(a[0]) + a[1] * 120 - (Math.abs(b[0]) + b[1] * 120));
+    const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    hooks.push(() => {
+      camera.updateMatrixWorld();
+      const hr = host.getBoundingClientRect();
+      const blocks = avoid().map((b) => ({ left: b.left - hr.left - 8, right: b.right - hr.left + 8, top: b.top - hr.top - 8, bottom: b.bottom - hr.top + 8 }));
+      const nearZ = (camera.position.z >= 0 ? 1 : -1) * (Wt / 2);
+      const placed = [];
+      for (const [k, t] of Object.entries(tags)) {
+        const w = t.el.offsetWidth || 150, h = t.el.offsetHeight || 46;
+        const top = project(t.x, deckH + T.height + 46, 0), anchor = project(t.x, r, nearZ);
+        // Nearest free spot to the spot above the axle: slide sideways, or stack a level up, so a tag
+        // never sits under a panel or on another tag.
+        const W = host.clientWidth, H = host.clientHeight;
+        const at = (dx, lv) => ({ left: top.x - w / 2 + dx, right: top.x + w / 2 + dx, top: top.y - h - lv * (h + 10), bottom: top.y - lv * (h + 10) });
+        const free = (bx) => bx.left >= 8 && bx.right <= W - 8 && bx.top >= 8 && bx.bottom <= H - 8 && ![...blocks, ...placed].some((o) => overlap(bx, o));
+        const box = TAG_SPOTS.map(([dx, lv]) => at(dx, lv)).find(free) ?? at(0, 0);
+        placed.push({ ...box, left: box.left - 6, right: box.right + 6 });
+        t.el.style.transform = `translate(${box.left}px, ${box.top}px)`;
+        t.el.style.visibility = top.behind ? "hidden" : "visible";
+        t.line = [box.left + w / 2, box.bottom, anchor.x, anchor.y];
+      }
+      svg.innerHTML = Object.values(tags).map((t) => t.line ? `<line x1="${t.line[0]}" y1="${t.line[1]}" x2="${t.line[2]}" y2="${t.line[3]}"/><circle cx="${t.line[2]}" cy="${t.line[3]}" r="3"/>` : "").join("");
+    });
+
     const span = Lt + 300;
     view.span = span;
     // Nearly side-on, the whole rig between the two panels; draw far enough for the long view.
@@ -1161,6 +1290,7 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
       const tick = (now) => { const t = Math.min(1, (now - t0) / ms); f(ease(t)); draw(); if (t < 1) requestAnimationFrame(tick); else resolve(); };
       requestAnimationFrame(tick);
     });
+    const PALLET_ACROSS = 48;
     function palletMesh(u, x, zSide) {
       const g = new THREE.Group();
       let y = deckH;
@@ -1180,16 +1310,16 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
         meshes.push(load);
         y += p.height;
       }
+      // Two pallets across: 48 in each, centered in the trailer's width.
       g.position.set(tx(x), 0, zSide * (PALLET_ACROSS / 2 + 0.5));
       g.userData.stop = u.stop;
       return g;
     }
-    const PALLET_ACROSS = 48;
     const api = {
       /** Positions the trailer tandem: rear axle `rear` inches behind the kingpin. */
       slider(rear) {
         tandem.position.set(kp + rear, 0, 0);
-        labels.trailer.position.set(kp + rear - spec.spread / 2, 230, 0);
+        tags.trailer.x = kp + rear - T.slider.spread / 2;
         draw();
       },
       /** Shows the plan's pallets; with animate, they go in nose first, as they would be loaded. */
@@ -1207,7 +1337,7 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
           root.add(m);
           palletMeshes.push(m);
           if (animate && !reducedMotion) {
-            const to = m.position.x, from = tx(TRAILER_LEN) + 80;
+            const to = m.position.x, from = tx(T.length) + 80;
             m.position.x = from;
             await tween(260 / speed, (t) => (m.position.x = from + (to - from) * t));
           }
@@ -1217,24 +1347,26 @@ export function createViewer(host, { label = (it) => it.name, onStep } = {}) {
       /** Takes one stop's pallets out of the doors. */
       async unload(stopNo, { speed = 1 } = {}) {
         const out = palletMeshes.filter((m) => m.userData.stop === stopNo);
-        const doors = tx(TRAILER_LEN) + 90;
+        const doors = tx(T.length) + 90;
         await Promise.all(out.map((m, i) => { const from = m.position.x; return new Promise((res) => setTimeout(() => tween(380 / speed, (t) => { m.position.x = from + (doors - from) * t; m.position.y = -t * 8; }).then(res), (i * 60) / speed)); }));
         for (const m of out) root.remove(m);
         palletMeshes = palletMeshes.filter((m) => !out.includes(m));
         draw();
       },
-      /** Writes the axle loads on the labels: green, amber within 3% of the limit, red over. */
+      /** Writes the axle loads on the tags: green, amber within 3% of the limit, red over. */
       setLoads(loads, limits) {
         const fmt = (v) => `${Math.round(v).toLocaleString("en-US")} lb`;
-        for (const [k, name] of [["steer", "Steer"], ["drives", "Drives"], ["trailer", "Trailer tandem"]]) {
+        for (const k of Object.keys(tagNames)) {
           const u = loads[k] / limits[k];
-          labels[k].userData.draw(`${name} / ${(limits[k] / 1000).toFixed(0)}k`, fmt(loads[k]), u > 1.0001 ? "over" : u > 0.97 ? "near" : "ok");
+          const t = tags[k].el;
+          t.className = `axle-tag ${u > 1.0001 ? "over" : u > 0.97 ? "near" : "ok"}`;
+          t.firstChild.textContent = `${tagNames[k]}, limit ${(limits[k] / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 })}k`;
+          t.lastChild.textContent = fmt(loads[k]);
         }
         draw();
       },
       draw,
     };
-    const TRAILER_LEN = T.length;
     return api;
   }
 

@@ -16,7 +16,7 @@
 // order is packed at its wrapped sizes, inside the lining, and often needs a bigger carton:
 // the trade-off between damage, carton size and the EU's empty-space limit is real.
 
-import { chooseCarton, stats, vol, CARTONS } from "./packer.js?v=3.5.0";
+import { chooseCarton, stats, vol, CARTONS } from "./packer.js?v=3.6.0";
 
 const G = 9.81;
 const IN = 0.0254;

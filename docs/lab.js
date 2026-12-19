@@ -9,8 +9,8 @@
 //
 // All products, orders and prices here are made up for illustration.
 
-import { tryCarton, ruledOut, expand, stats, rng, vol, DIM_DIVISOR } from "./packer.js?v=3.5.0";
-import { readTable, toCSV, yes } from "./csv.js?v=3.5.0";
+import { tryCarton, ruledOut, expand, stats, rng, vol, DIM_DIVISOR } from "./packer.js?v=3.6.0";
+import { readTable, toCSV, yes } from "./csv.js?v=3.6.0";
 
 /** Products: typical retail package sizes in inches, weights in pounds, retail values in dollars, and fragility. */
 export const CATALOG = [
