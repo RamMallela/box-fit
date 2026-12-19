@@ -1,6 +1,6 @@
 {
   "name": "box-fit",
-  "version": "3.6.0",
+  "version": "3.6.1",
   "description": "3D carton packing, protective packaging planned by fragility, a physics drop test, and a neural damage-risk model that picks the cheapest safe packaging.",
   "type": "module",
   "private": true,

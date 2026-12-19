@@ -21,8 +21,8 @@
 // center) and the rest on the kingpin. The fifth wheel passes most of the kingpin load to the drives
 // and some to the steer axle. Tare weights are typical for a sleeper tractor and a 53 ft van.
 
-import { rng } from "./packer.js?v=3.6.0";
-import { readTable, toCSV, yes } from "./csv.js?v=3.6.0";
+import { rng } from "./packer.js?v=3.6.1";
+import { readTable, toCSV, yes } from "./csv.js?v=3.6.1";
 
 /* ---------- Equipment and rules ---------- */
 

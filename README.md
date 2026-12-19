@@ -2,23 +2,27 @@
 
 [![Tests](https://github.com/RamMallela/box-fit/actions/workflows/test.yml/badge.svg)](https://github.com/RamMallela/box-fit/actions/workflows/test.yml)
 
-<a href="https://rammallela.github.io/box-fit/"><img src="assets/hero.jpg" alt="Box Fit: a yoga gift order rendered as printed retail boxes inside an open corrugated carton on a dark warehouse floor, with the order on the left and a spec panel on the right: 12 by 10 by 8 carton, 7 lb billed, 65% filled, 35% empty space, within the EU limit" width="100%"></a>
+<a href="https://rammallela.github.io/box-fit/"><img src="assets/hero.jpg" alt="The Pack an order page: a yoga gift order in a 16 by 16 by 16 carton, the framed print wrapped, a cushioned lining on all six sides and air pillows on top, with the order on the left and the result on the right: billed as 30 lb, 85% empty space, and Auto packing, where the damage-risk model picks full protection" width="100%"></a>
 
 Packaging decisions sit where three real pressures meet: carriers bill by size, not just weight; regulators are capping empty space (the EU's packaging regulation limits e-commerce parcels to [50% empty space from 2030](https://eur-lex.europa.eu/EN/legal-content/summary/packaging-and-packaging-waste-from-2026.html)); and anything packed too loosely breaks in transit. Box Fit works on all three, in the browser:
 
-- **[Pack an order](https://rammallela.github.io/box-fit/):** find the smallest carton for one order, in 3D, and watch the search that finds it.
-- **Protective packaging:** wrap, lining and fill planned for each item from how fragile it is, following carrier guidance, then packed at their real thickness.
-- **Packaging decision model:** a neural network, trained in PyTorch on 20,000 simulated shipments, predicts each item's damage risk in every packing option, so the page can pick the cheapest packing in shipping, materials and expected damage together. It runs in the browser.
+Four pages, one per tab on the site:
+
+- **[Pack an order](https://rammallela.github.io/box-fit/):** the smallest carton for one order, in 3D, and the search that finds it. On the same page:
+  - **Protective packaging:** wrap, lining and fill for each item by how fragile it is, following carrier guidance, packed at their real thickness.
+  - **Packaging decision:** a neural network, trained in PyTorch on 20,000 simulated shipments, predicts each item's damage risk in every packing option, so the page picks the cheapest in shipping, materials and expected damage together. It runs in the browser.
+  - **Drop test:** drop and shake the packed carton in a physics simulation and see what breaks.
+- **[Carton lab](https://rammallela.github.io/box-fit/lab.html):** which carton sizes a warehouse should stock, by packing 10,000 orders (generated, or your own history as CSV) against 30 sizes and choosing the cheapest set, optionally only sizes that meet the EU limit.
 - **[Robot packing](https://rammallela.github.io/box-fit/robot.html):** items arrive on a conveyor one at a time, and a robot must place each before it sees the rest. Its policy was trained with deep reinforcement learning (PPO) and beats the standard heuristics. Watch it, or try to beat it yourself.
-- **[Trailer loading](https://rammallela.github.io/box-fit/trailer.html):** plan a trailer for a multi-stop route: stops in delivery order, safe stacking, balanced sides, and axle weights legal on every leg, not just leaving the warehouse. Pick the trailer, tractor, fuel and rules (US, California, Canada or your own limits), and build your own load on the page or bring it as CSV.
-- **Drop test:** drop and shake the packed carton in a physics simulation and see what breaks.
-- **[Carton lab](https://rammallela.github.io/box-fit/lab.html):** decide which carton sizes a warehouse should stock, by packing 10,000 orders (generated, or your own order history as CSV) against 30 sizes and choosing the cheapest set, optionally only from sizes that meet the EU limit.
+- **[Trailer loading](https://rammallela.github.io/box-fit/trailer.html):** a trailer for a multi-stop route, with stops in delivery order, safe stacking, balanced sides, and axle weights legal on every leg. Pick the trailer, tractor, fuel and rules (US, California, Canada or your own limits), and build your own load on the page or bring it as CSV.
 
 No install, no sign-up, no server: everything runs in your browser.
 
 ## Pack an order
 
-<img src="assets/demo-pack.gif" alt="Watching the search: six smaller cartons are ruled out, a sorting rule packs 81% of a yoga gift order into a 12 by 10 by 8 carton, then search finds an arrangement that fits everything" width="720">
+**[The smallest carton that still arrives in one piece.](https://rammallela.github.io/box-fit/)** Pick an order, and the page packs it in 3D, cushions it as much as the damage-risk model says it's worth, and drop-tests it.
+
+<img src="assets/demo-pack.gif" alt="Watching the search on the yoga gift order, packed bare: six smaller cartons are ruled out, a sorting rule packs 81% of it into a 14 by 10 by 6, then everything fits in a 12 by 10 by 8" width="720">
 
 Carriers bill the larger of an order's actual weight and its carton's **dimensional weight** (length × width × height ÷ 139), so a carton that's too big pays to ship air. The yoga gift order above is 4.6 lb of goods:
 
@@ -32,7 +36,7 @@ Largest first places the fragile framed print where nothing can stack on it and 
 
 **What it handles:** rotations, this-side-up items (spin, never tip), fragile items (nothing on top), crush protection (nothing rests on an item under half its weight), 75% base support, a 50 lb carton limit, and orders that need splitting across cartons. Each result shows the center of gravity and whether the carton is **provably** the smallest possible.
 
-## Protective packaging
+### Protective packaging
 
 Real packing stations don't just stuff the gaps with air pillows. They protect each item according to how fragile it is, keep the goods off the carton walls on every side, and then fill what's left so nothing shifts. Carriers write their guidance in those terms: UPS asks for [at least 2 in of cushioning between the contents and the outer box](https://www.ups.com/packaging), and FedEx asks for [fragile products to be wrapped individually, then empty spaces filled](https://www.fedex.com/en-ag/small-and-medium-business/peer-insights/packaging-tips/packing-breakables.html).
 
@@ -53,9 +57,9 @@ Protection takes room, so items are packed at their wrapped sizes, inside the li
 | Bare | 12 × 12 × 12 | 13 lb | 44% | all 6 glass items damaged |
 | Protected | 24 × 18 × 18 | 56 lb | 88% | everything survives |
 
-Protection quadruples the billed weight, and because wrap, lining and fill all count as empty space under the EU rule, it pushes the parcel far past the 50% limit. That gap is exactly why molded inserts, right-sized protective cartons and better fragility data are worth money, and it's what the next stage, the packaging decision model, works on.
+Protection quadruples the billed weight, and because wrap, lining and fill all count as empty space under the EU rule, it pushes the parcel far past the 50% limit. That gap is exactly why molded inserts, right-sized protective cartons and better fragility data are worth money, and it's what the packaging decision, next, works on.
 
-## Packaging decision
+### Packaging decision
 
 Protection isn't free, and neither is damage. Every order can go out four ways: **bare**, with **void fill** only, with breakables **wrapped** and then filled, or with **full protection**. The page packs the order all four ways and prices each one:
 
@@ -82,7 +86,52 @@ What the model picks depends on the order: full protection for glassware and kit
 
 Deciding with the network costs 6.7% less per order than always using full protection ($33.70), and its damage probabilities are calibrated: items it gives a 30% chance break about 30% of the time. The training data, the cushion-curve physics behind it, the baselines and the limits are in **[training/](training/README.md)**, with a [notebook](training/train.ipynb) you can read on GitHub.
 
+### Drop test
+
+<img src="assets/demo-drop.gif" alt="A protected carton of wine glasses, each wrapped in bubble wrap inside a cushioned lining with air pillows, dropped flat, on an edge and on a corner, then vibrated: everything survives" width="640">
+
+A smaller carton is cheaper, but does the order arrive in one piece? The drop test runs the packed carton through a sequence like parcel-shipping tests use: a flat drop from 30 in, an edge drop from 24 in, a corner drop from 18 in, then 2 s on a vibrating truck bed. A physics engine ([cannon-es](https://github.com/pmndrs/cannon-es)) simulates the carton and every item as rigid bodies.
+
+Each item is damaged if its peak shock beats its **fragility rating**, the measure packaging engineers use: 40 G for fragile items, 70 G for delicate ones, 150 G for rugged everyday goods. Peak shock follows a **cushion curve**: a cushion acts as a spring whose stiffness depends on its thickness and on the area of the face that takes the impact, so the same cushion is too stiff for a light item with a big face and bottoms out under a heavy item on a small one. The item's change in speed in each impact comes from the simulation.
+
+The page runs the packing in use and a bare packing, each in its own carton, and you can watch either:
+
+| Wine and glasses | Bare, 12 × 12 × 12 | Full protection, 24 × 18 × 18 |
+|---|---|---|
+| Wine glasses (fragile, 40 G) | 88–96 G, all 4 damaged | 26–30 G, all survive |
+| Wine bottles (fragile, 40 G) | 88–92 G, both damaged | 15–17 G, both survive |
+| Corkscrew (sturdy, 150 G) | 91 G, survives | 23 G, survives |
+
+The heavy bottles take the least shock once protected: they settle into their cushioning, where the light glasses find the same cushion stiffer. A protected packing is simulated inside its lining, and filled space keeps items from moving. Every sample order survives the full sequence when protected; a test checks it.
+
+## Carton lab
+
+**[Which carton sizes should a warehouse stock?](https://rammallela.github.io/box-fit/lab.html)**
+
+<img src="assets/demo-lab.gif" alt="Moving the number of stocked sizes from 8 down to 3 and up to 12: cost per order falls from $18.78 to $14.05" width="760">
+
+Stocking more carton sizes costs shelf space and slows packers down; stocking too few means shipping air. Packing 10,000 generated orders against 30 stock sizes, with postage, cardboard and void fill priced in:
+
+| Sizes stocked | Cost per order | vs. 14 standard sizes |
+|---|---|---|
+| Best 4 | $16.88 | +15.1% |
+| Best 6 | $15.49 | +5.6% |
+| **Best 8** | **$14.67** | **same cost with 6 fewer sizes** |
+| Best 10 | $14.27 | −2.7% |
+| Best 12 | $14.05 | −4.2% |
+| All 30 (floor) | $13.63 | −7.1% |
+
+Eight well-chosen sizes do the job of the usual fourteen, and twelve save 4.2%: $0.62 an order, or about $62,000 per 100,000 orders at these prices. The cheapest set doesn't have the fullest cartons: carriers round billed weight up to whole pounds, so filling a carton isn't the same as minimizing what it costs to ship.
+
+You can change the number of orders, generate a new order history, or change the prices and watch the answer move.
+
+**Your own orders:** upload an order history as CSV (order_id, item, length_in, width_in, height_in, weight_lb, quantity, and optionally upright and fragile) and the lab runs on it instead of generated orders. It's read in your browser, never uploaded; bad rows are reported by line, and orders that no carton can hold are counted and left out.
+
+**Must meet the EU limit** makes the optimizer prefer, for every order, a carton within the 50% empty-space limit wherever any stock size allows one. It also shows how far that can go: at 8 sizes, compliance rises from 37% to 44% of orders for $0.80 more per order, and no assortment of these 30 sizes can get past about 53%, because small single-item orders have no compliant carton at all. That's the real-world case for mailers and made-to-measure boxes.
+
 ## Robot packing
+
+**[A packing robot that learned its own rules.](https://rammallela.github.io/box-fit/robot.html)**
 
 <img src="assets/demo-robot.gif" alt="A gantry robot picks items off a conveyor and packs them into a carton, beside a second carton packed by the best-fit heuristic; the learned policy finishes at 62% full against 60%" width="720">
 
@@ -102,6 +151,8 @@ That's 4.8% more goods per carton than the best heuristic, and better on 66% of 
 **Beat the algorithm:** in "Your turn" you pack the same conveyor as the robot, aiming on a top-down heightmap, while it packs its own carton beside yours. Add `?seed=36` to the page's address to replay a particular conveyor.
 
 ## Trailer loading
+
+**[A trailer that stays legal at every stop.](https://rammallela.github.io/box-fit/trailer.html)**
 
 <img src="assets/demo-trailer.gif" alt="A tractor and 53 ft trailer: pallets for four stops load nose first, then come off stop by stop while the axle scale updates; legal on every leg" width="720">
 
@@ -135,47 +186,6 @@ Every optimized plan is balanced side to side within 20 lb. "Loaded as listed" m
 
 Canada's limits come from the [federal-provincial Memorandum of Understanding](https://ontruck.org/wp-content/uploads/MOU_public.pdf): 5,500 kg on the steer axle, 17,000 kg per tandem and 39,500 kg gross for a five-axle tractor semitrailer. *Build your own* edits the load stop by stop: add pallets of a kind of freight, change any weight, height or stackability, add or remove stops, and the plan updates as you type. A load you build downloads as CSV, and a CSV you upload (stop, pallet_id, weight_lb, height_in, stackable, description) opens in the same editor; bad rows are reported by line.
 
-## Drop test
-
-<img src="assets/demo-drop.gif" alt="A protected carton of wine glasses, each wrapped in bubble wrap inside a cushioned lining with air pillows, dropped flat, on an edge and on a corner, then vibrated: everything survives" width="640">
-
-A smaller carton is cheaper, but does the order arrive in one piece? The drop test runs the packed carton through a sequence like parcel-shipping tests use: a flat drop from 30 in, an edge drop from 24 in, a corner drop from 18 in, then 2 s on a vibrating truck bed. A physics engine ([cannon-es](https://github.com/pmndrs/cannon-es)) simulates the carton and every item as rigid bodies.
-
-Each item is damaged if its peak shock beats its **fragility rating**, the measure packaging engineers use: 40 G for fragile items, 70 G for delicate ones, 150 G for rugged everyday goods. Peak shock follows a **cushion curve**: a cushion acts as a spring whose stiffness depends on its thickness and on the area of the face that takes the impact, so the same cushion is too stiff for a light item with a big face and bottoms out under a heavy item on a small one. The item's change in speed in each impact comes from the simulation.
-
-The page runs the packing in use and a bare packing, each in its own carton, and you can watch either:
-
-| Wine and glasses | Bare, 12 × 12 × 12 | Full protection, 24 × 18 × 18 |
-|---|---|---|
-| Wine glasses (fragile, 40 G) | 88–96 G, all 4 damaged | 26–30 G, all survive |
-| Wine bottles (fragile, 40 G) | 88–92 G, both damaged | 15–17 G, both survive |
-| Corkscrew (sturdy, 150 G) | 91 G, survives | 23 G, survives |
-
-The heavy bottles take the least shock once protected: they settle into their cushioning, where the light glasses find the same cushion stiffer. A protected packing is simulated inside its lining, and filled space keeps items from moving. Every sample order survives the full sequence when protected; a test checks it.
-
-## Carton lab
-
-<img src="assets/demo-lab.gif" alt="Moving the number of stocked sizes from 8 down to 3 and up to 12: cost per order falls from $18.78 to $14.05" width="760">
-
-Stocking more carton sizes costs shelf space and slows packers down; stocking too few means shipping air. Packing 10,000 generated orders against 30 stock sizes, with postage, cardboard and void fill priced in:
-
-| Sizes stocked | Cost per order | vs. 14 standard sizes |
-|---|---|---|
-| Best 4 | $16.88 | +15.1% |
-| Best 6 | $15.49 | +5.6% |
-| **Best 8** | **$14.67** | **same cost with 6 fewer sizes** |
-| Best 10 | $14.27 | −2.7% |
-| Best 12 | $14.05 | −4.2% |
-| All 30 (floor) | $13.63 | −7.1% |
-
-Eight well-chosen sizes do the job of the usual fourteen, and twelve save 4.2%: $0.62 an order, or about $62,000 per 100,000 orders at these prices. The cheapest set doesn't have the fullest cartons: carriers round billed weight up to whole pounds, so filling a carton isn't the same as minimizing what it costs to ship.
-
-You can change the number of orders, generate a new order history, or change the prices and watch the answer move.
-
-**Your own orders:** upload an order history as CSV (order_id, item, length_in, width_in, height_in, weight_lb, quantity, and optionally upright and fragile) and the lab runs on it instead of generated orders. It's read in your browser, never uploaded; bad rows are reported by line, and orders that no carton can hold are counted and left out.
-
-**Must meet the EU limit** makes the optimizer prefer, for every order, a carton within the 50% empty-space limit wherever any stock size allows one. It also shows how far that can go: at 8 sizes, compliance rises from 37% to 44% of orders for $0.80 more per order, and no assortment of these 30 sizes can get past about 53%, because small single-item orders have no compliant carton at all. That's the real-world case for mailers and made-to-measure boxes.
-
 ## How it works
 
 **Packing.** Each item goes into the lowest, rear-most, left-most open corner where it fits and obeys the rules (a simplified version of [extreme points](https://doi.org/10.1287/ijoc.1070.0250), Crainic, Perboli and Tadei, 2008). Strategies differ in the order items are placed:
@@ -201,7 +211,7 @@ You can change the number of orders, generate a new order history, or change the
 
 ## Tests
 
-`npm test` runs 99 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
+`npm test` runs 100 tests with Node's built-in runner, and GitHub Actions runs them on every push. Among them:
 
 - every packing of 400 generated orders, with all three strategies, obeys every rule: no overlaps, nothing outside the carton, no item resized or tipped, 75% support, nothing on fragile items, no crushing, 50 lb limit
 - Search never needs a bigger carton than either simple strategy
@@ -209,6 +219,7 @@ You can change the number of orders, generate a new order history, or change the
 - split orders keep every item and respect the weight limit
 - the assortment optimizer matches brute force; more sizes never cost more; nothing beats the floor
 - order generation is repeatable from its seed
+- the search replay keeps every item's name and flags, so "Watch the search" can label what it shows
 - trailer loading: axle loads add up to the gross; sliding the tandems moves weight the right way; every pallet is loaded exactly once, stops are in delivery order, stacks obey the rules; every optimized sample is legal on every leg and never worse than as listed, on every trailer, tractor and rule set; the California rule and your own limits cap the slider; the Bridge Formula matches the FHWA's worked examples and binds on a day cab with a 48 ft trailer; burning fuel lightens only the tractor; the reefer's lower roof limits stacking; overfull and too-tall loads are reported, not forced
 - CSV: quoted fields, embedded commas and line breaks, byte-order marks; manifests and order histories round-trip, and bad rows are reported by line
 - robot packing: the JavaScript and Python environments agree on every candidate and feature; the learned policy replays exactly as in Python and beats best fit on conveyors from JavaScript's own generator; every candidate obeys the support, fragile and size rules; diverted items keep the conveyor moving
@@ -222,7 +233,7 @@ You need [Node.js](https://nodejs.org) 22 or newer for the tests. The site is pl
 
 ```bash
 npm install              # installs the physics engine for the tests
-npm test                 # 99 tests
+npm test                 # 100 tests
 npm run benchmark        # reproduce the numbers above
 cd docs && python -m http.server 8000   # then open http://localhost:8000
 ```

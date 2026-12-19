@@ -1,8 +1,8 @@
 // Runs drop tests off the main thread. The physics engine loads from a CDN on first use.
 // Message: { id, runs: [{ key, carton, placed, opts, seed? }] }. Reply: { id, results: { [key]: result } } or { id, error }.
 import * as CANNON from "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js";
-import { runDropTest, randomSequence } from "./droptest.js?v=3.6.0";
-import { rng } from "./packer.js?v=3.6.0";
+import { runDropTest, randomSequence } from "./droptest.js?v=3.6.1";
+import { rng } from "./packer.js?v=3.6.1";
 
 self.onmessage = ({ data }) => {
   const { id, runs } = data;

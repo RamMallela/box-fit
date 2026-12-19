@@ -218,7 +218,9 @@ export function rng(seed) {
   };
 }
 
-const snapshot = (placed) => placed.map(({ x, y, z, l, w, h, line, uid }) => ({ x, y, z, l, w, h, line, uid }));
+// A copy of each placed item as it stands, with its name and flags: the viewer labels and colors
+// items from them when it replays the search.
+const snapshot = (placed) => placed.map((p) => ({ ...p }));
 
 /**
  * Local search over the item order for one carton: swaps and moves items in the sequence,

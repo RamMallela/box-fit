@@ -1,5 +1,5 @@
-import { BIN, CONVEYOR, HEURISTICS, candidates, place, newState, utilization, sequence, createPolicy } from "./robot.js?v=3.6.0";
-import { createViewer } from "./viewer.js?v=3.6.0";
+import { BIN, CONVEYOR, HEURISTICS, candidates, place, newState, utilization, sequence, createPolicy } from "./robot.js?v=3.6.1";
+import { createViewer } from "./viewer.js?v=3.6.1";
 
 const $ = (s) => document.querySelector(s);
 const pct = (x, d = 0) => `${(x * 100).toFixed(d)}%`;
@@ -18,7 +18,7 @@ const state = { mode: "watch", vs: "bestfit", speed: 1, seed: urlSeed > 0 ? urlS
 
 async function loadPolicy() {
   try {
-    const res = await fetch(new URL("./model/robot-policy.json?v=3.6.0", import.meta.url));
+    const res = await fetch(new URL("./model/robot-policy.json?v=3.6.1", import.meta.url));
     if (!res.ok) throw new Error(res.status);
     state.policy = createPolicy(await res.json());
   } catch {
@@ -303,7 +303,7 @@ $("#again").addEventListener("click", () => { state.seed = 1 + Math.floor(Math.r
 
 async function loadReport() {
   try {
-    const res = await fetch(new URL("./model/robot-report.json?v=3.6.0", import.meta.url));
+    const res = await fetch(new URL("./model/robot-report.json?v=3.6.1", import.meta.url));
     state.report = await res.json();
   } catch { $("#res-table").innerHTML = `<tr><td colspan="4">Results couldn't load.</td></tr>`; return; }
   const r = state.report.results;

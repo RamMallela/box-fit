@@ -1,5 +1,5 @@
-import { TRAILERS, TRACTORS, RULES, FREIGHT, MANIFESTS, makeRig, planLoad, readManifest, manifestCSV, DIESEL_LB_PER_GAL } from "./trailer.js?v=3.6.0";
-import { createViewer } from "./viewer.js?v=3.6.0";
+import { TRAILERS, TRACTORS, RULES, FREIGHT, MANIFESTS, makeRig, planLoad, readManifest, manifestCSV, DIESEL_LB_PER_GAL } from "./trailer.js?v=3.6.1";
+import { createViewer } from "./viewer.js?v=3.6.1";
 
 const $ = (s) => document.querySelector(s);
 const lb = (v) => `${Math.round(v).toLocaleString("en-US")} lb`;

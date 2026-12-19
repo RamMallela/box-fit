@@ -203,3 +203,17 @@ test("every sorting rule keeps every item", () => {
   const items = expand(ORDERS[2].lines);
   for (const rule of Object.values(RULES)) assert.equal(rule.order(items).length, items.length);
 });
+
+test("the search replay keeps each item's name and flags, which the 3D view labels it with", () => {
+  let traced = 0;
+  for (const order of ORDERS) {
+    const trace = [];
+    chooseCarton(order.lines, "search", CARTONS, { trace });
+    traced += trace.length; // an order split across cartons has no replay
+    for (const e of trace) for (const p of e.placed) {
+      assert.equal(typeof p.name, "string", `${order.name}: a replayed item has no name`);
+      assert.ok(Number.isFinite(p.x) && Number.isFinite(p.l) && p.uid !== undefined);
+    }
+  }
+  assert.ok(traced > 0);
+});
